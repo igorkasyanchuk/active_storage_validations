@@ -287,8 +287,11 @@ module ActiveStorageValidations
       static_content_types.any?(Proc)
     end
 
+    # Flattened like the authorized list (#authorized_content_types_from_options):
+    # an entry of a nested static list (`[%i[png gif], :pdf]`) escaped the boot
+    # check, so a typo in it loaded and was silently never matched.
     def static_content_types
-      Array(options[:with]) + Array(options[:in])
+      (Array(options[:with]) + Array(options[:in])).flatten
     end
 
     def ensure_content_types_validity(content_types)

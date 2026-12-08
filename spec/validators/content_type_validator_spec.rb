@@ -88,6 +88,22 @@ RSpec.describe ActiveStorageValidations::ContentTypeValidator do
             end
           end
 
+          context "when a nested static list holds an unknown extension ([%i[png gfi], :pdf])" do
+            subject(:validator) { described_class.new(attributes: :dummy, in: [ %i[png gfi], :pdf ]) }
+
+            it "raises an error at initialization" do
+              expect { validator }.to raise_error(ArgumentError, /'gfi' is not found in Marcel::EXTENSIONS/)
+            end
+          end
+
+          context "when a nested static list only holds known types ([%i[png gif], :pdf])" do
+            subject(:validator) { described_class.new(attributes: :dummy, in: [ %i[png gif], :pdf ]) }
+
+            it "does not raise an error at initialization" do
+              expect { validator }.not_to raise_error
+            end
+          end
+
           context "when the passed option is a historical type Marcel 2 stores as an alias (e.g. 'audio/x-aac')" do
             # See: https://github.com/rails/marcel/releases#release-v2.0.0
             subject(:validator) { described_class.new(attributes: :dummy, with: "audio/x-aac") }
@@ -287,6 +303,31 @@ RSpec.describe ActiveStorageValidations::ContentTypeValidator do
         let(:file_having_content_type_with_parameter) { rar_file } # 'application/x-rar-compressed;version=5'
 
         it { is_expected_to_be_valid }
+      end
+
+      describe "nested static lists ([%i[png gif], :pdf])" do
+        subject(:record) { model.public_send(attribute).attach(file) and model }
+
+        let(:attribute) { :nested_static_list }
+
+        context "with a type of the nested list" do
+          let(:file) { png_file }
+
+          it { is_expected_to_be_valid }
+        end
+
+        context "with a type of the outer list" do
+          let(:file) { pdf_file }
+
+          it { is_expected_to_be_valid }
+        end
+
+        context "with a type of neither" do
+          let(:file) { video_file }
+
+          it { is_expected_not_to_be_valid }
+          it { is_expected_to_have_error_options({ authorized_human_content_types: "PNG, GIF, PDF", count: 3 }) }
+        end
       end
 
       describe "authorized types in error messages" do

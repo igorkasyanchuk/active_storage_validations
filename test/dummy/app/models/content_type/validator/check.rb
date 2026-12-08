@@ -69,6 +69,8 @@ class ContentType::Validator::Check < ApplicationRecord
   validates :wildcard, content_type: "image/*"
   has_one_attached :wildcard_and_type
   validates :wildcard_and_type, content_type: [ "image/*", :pdf ]
+  has_one_attached :nested_static_list
+  validates :nested_static_list, content_type: [ %i[png gif], :pdf ]
 
   has_one_attached :spoofing_protection
   has_one_attached :spoofing_protection_file
