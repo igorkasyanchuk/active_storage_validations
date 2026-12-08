@@ -37,4 +37,10 @@ class AspectRatio::Validator::Check < ApplicationRecord
     has_one_attached :"with_#{a_series_ratio}"
     validates :"with_#{a_series_ratio}", aspect_ratio: a_series_ratio
   end
+
+  # 4.x accepts every file when the list is empty (5.0 fails closed).
+  has_one_attached :empty_list
+  validates :empty_list, aspect_ratio: { in: [] }
+  has_one_attached :empty_list_proc
+  validates :empty_list_proc, aspect_ratio: ->(record) { [] }
 end

@@ -286,6 +286,24 @@ RSpec.describe ActiveStorageValidations::AspectRatioValidator do
       end
     end
 
+    # 4.x keeps accepting every file when the authorized list is empty, as
+    # 4.1 did. 5.0 fails closed instead: keep this until then.
+    describe "empty authorized lists" do
+      subject(:record) { model.public_send(attribute).attach(square_image_file) and model }
+
+      context "with a static empty list" do
+        let(:attribute) { :empty_list }
+
+        it { is_expected_to_be_valid }
+      end
+
+      context "with a Proc returning an empty list" do
+        let(:attribute) { :empty_list_proc }
+
+        it { is_expected_to_be_valid }
+      end
+    end
+
     describe "named ratios in a list" do
       # validates :in_aspect_ratios, aspect_ratio: %i[square portrait is_16_9]
       subject(:record) { model.in_aspect_ratios.attach(image_700x500_file) and model }

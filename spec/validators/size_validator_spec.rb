@@ -233,6 +233,37 @@ RSpec.describe ActiveStorageValidations::SizeValidator do
     end
   end
 
+  describe "Procs" do
+    let(:model) { validator_test_class::Check.new(params) }
+
+    describe "taking no argument" do
+      # validates :less_than_zero_arity_proc, size: { less_than: -> { 2.kilobytes } }
+      let(:attribute) { :less_than_zero_arity_proc }
+
+      context "with a smaller file" do
+        subject(:record) { model.public_send(attribute).attach(file_1ko) and model }
+
+        it { is_expected_to_be_valid }
+      end
+
+      context "with a larger file" do
+        subject(:record) { model.public_send(attribute).attach(file_5ko) and model }
+
+        it { is_expected_not_to_be_valid }
+        it { is_expected_to_have_error_options({ max: "2 KB" }) }
+      end
+    end
+
+    # 4.x behaviour, kept until 5.0 (where a nil bound means no bound).
+    describe "returning nil" do
+      # validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
+      subject(:record) { model.less_than_nil_proc.attach(file_1ko) and model }
+
+      it { is_expected_not_to_be_valid }
+      it { is_expected_to_include_error_message("file_size_not_less_than", with_locales: [ "en" ], error_options: { file_size: "1 KB", filename: file_1ko[:filename], max: nil }) }
+    end
+  end
+
   describe "attachments marked for destruction" do
     let(:model) { validator_test_class::Check.new(params) }
 

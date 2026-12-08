@@ -71,6 +71,11 @@ class ContentType::Validator::Check < ApplicationRecord
   validates :wildcard_and_type, content_type: [ "image/*", :pdf ]
   has_one_attached :nested_static_list
   validates :nested_static_list, content_type: [ %i[png gif], :pdf ]
+  # 4.x accepts every file when the list is empty (5.0 fails closed).
+  has_one_attached :empty_list
+  validates :empty_list, content_type: { in: [] }
+  has_one_attached :empty_list_proc
+  validates :empty_list_proc, content_type: ->(record) { [] }
 
   has_one_attached :spoofing_protection
   has_one_attached :spoofing_protection_file

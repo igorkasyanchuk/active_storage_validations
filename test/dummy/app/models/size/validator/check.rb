@@ -41,4 +41,11 @@ class Size::Validator::Check < ApplicationRecord
   validates :greater_than_or_equal_to_proc, size: { greater_than_or_equal_to: ->(record) { 7.kilobytes } }
   validates :between_proc, size: { between: ->(record) { 2.kilobytes..7.kilobytes } }
   validates :equal_to_proc, size: { equal_to: ->(record) { 5.kilobytes } }
+
+  # A Proc that takes no argument
+  has_one_attached :less_than_zero_arity_proc
+  validates :less_than_zero_arity_proc, size: { less_than: -> { 2.kilobytes } }
+  # 4.x rejects the file when a bound Proc returns nil (5.0: no bound).
+  has_one_attached :less_than_nil_proc
+  validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
 end

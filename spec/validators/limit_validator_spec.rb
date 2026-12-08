@@ -213,6 +213,25 @@ RSpec.describe ActiveStorageValidations::LimitValidator do
     end
   end
 
+  describe "Procs returning nil" do
+    # validates :range_nil_proc, limit: { min: -> (record) { nil }, max: -> (record) { nil } }
+    let(:model) { validator_test_class::CheckRangeProc.new(params) }
+
+    # The model also validates :range_proc (min: 1), so only this attribute's
+    # errors are checked.
+    context "without files" do
+      subject(:record) { model.tap(&:valid?) }
+
+      it { expect(record.errors[:range_nil_proc]).to be_empty }
+    end
+
+    context "with files" do
+      subject(:record) { model.tap { |m| m.range_nil_proc.attach([ png_file, gif_file ]) }.tap(&:valid?) }
+
+      it { expect(record.errors[:range_nil_proc]).to be_empty }
+    end
+  end
+
   describe "attachments marked for destruction" do
     let(:model) { validator_test_class::CheckMax.new(params) }
 
