@@ -77,6 +77,49 @@ RSpec.describe ActiveStorageValidations::Matchers::LimitValidatorMatcher do
     end
   end
 
+  # A bound one off the validator's is caught by probing the bound itself.
+  describe "bounds one off the validator's" do
+    context "when matching min(2) against a min: 3 validator" do
+      subject(:configured_matcher) { matcher.min(2) }
+
+      let(:model_attribute) { :min }
+
+      it { is_expected_not_to_match_for(klass) }
+    end
+
+    context "when matching max(4) against a max: 3 validator" do
+      subject(:configured_matcher) { matcher.max(4) }
+
+      let(:model_attribute) { :max }
+
+      it { is_expected_not_to_match_for(klass) }
+    end
+
+    context "when matching min(2) against a validator requiring exactly 2 files" do
+      subject(:configured_matcher) { matcher.min(2) }
+
+      let(:model_attribute) { :exact_count }
+
+      it { is_expected_not_to_match_for(klass) }
+    end
+
+    context "when matching min(2).max(2) against a validator requiring exactly 2 files" do
+      subject(:configured_matcher) { matcher.min(2).max(2) }
+
+      let(:model_attribute) { :exact_count }
+
+      it { is_expected_to_match_for(klass) }
+    end
+
+    context "when matching max(2) against a validator requiring exactly 2 files" do
+      subject(:configured_matcher) { matcher.max(2) }
+
+      let(:model_attribute) { :exact_count }
+
+      it { is_expected_not_to_match_for(klass) }
+    end
+  end
+
   describe "#allow_blank" do
     it_behaves_like "works with allow_blank"
   end
@@ -117,6 +160,18 @@ RSpec.describe ActiveStorageValidations::Matchers::LimitValidatorMatcher do
     end
 
     # No file count the validator rejects: the declared message is compared.
+    describe "#with_message without #min or #max" do
+      subject(:configured_matcher) { matcher.with_message("Invalid limits.") }
+
+      let(:model_attribute) { :min_with_message }
+
+      it "raises a clear error" do
+        expect { configured_matcher.matches?(klass) }.to raise_error(
+          ArgumentError, "#with_message needs #min or #max to build a file count the validator rejects"
+        )
+      end
+    end
+
     describe "#with_message without a count to probe" do
       context "with #min(0) (validates :min_zero_with_message, limit: { min: 0, max: 2, message: \"Invalid limits.\" })" do
         let(:model_attribute) { :min_zero_with_message }

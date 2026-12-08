@@ -48,6 +48,14 @@ RSpec.shared_examples "works with except_on" do
         end
       end
 
+      context "and the matcher is provided with a String context" do
+        subject(:configured_matcher) { matcher.except_on("update") }
+
+        let(:model_attribute) { :with_except_on_symbol }
+
+        it { is_expected_to_raise_error(ArgumentError, "This validator matcher option only allows a symbol or an array") }
+      end
+
       context "but the matcher is not provided with the #except_on method" do
         subject(:configured_matcher) { matcher }
 

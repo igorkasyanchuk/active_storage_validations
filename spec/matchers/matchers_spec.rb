@@ -116,6 +116,20 @@ RSpec.describe ActiveStorageValidations::Matchers do
       expect(analyzer).to be_a(analyzer_class)
     end
 
+    # 4.1 mocked every analyzer, whatever it was given: an app calling it with
+    # nil or with an Attached (CHANGES 4.2.0 recommends it to factories that
+    # seeded asv_* keys) keeps that behaviour.
+    [ nil, :attached ].each do |target|
+      it "mocks every analyzer when given #{target.inspect}" do
+        target = Project.new(title: "Title").tap { |project| project.documents.attach(attachable) }.documents if target == :attached
+        other_attachable = attachable.merge(io: StringIO.new)
+
+        metadata = described_class.mock_metadata(target, { width: 10 }) { analyzer_class.new(other_attachable).metadata }
+
+        expect(metadata).to include(width: 10)
+      end
+    end
+
     it "restores the analyzers after the block" do
       mocked_metadata { nil }
 

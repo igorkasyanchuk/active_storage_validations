@@ -54,6 +54,14 @@ RSpec.shared_examples "works with context" do
       end
     end
 
+    context "and the matcher is provided with a String context" do
+      subject(:configured_matcher) { matcher.on("update") }
+
+      let(:model_attribute) { :with_context_symbol }
+
+      it { is_expected_to_raise_error(ArgumentError, "This validator matcher option only allows a symbol or an array") }
+    end
+
     context "but the matcher is not provided with the #on method" do
       subject(:configured_matcher) { matcher }
 

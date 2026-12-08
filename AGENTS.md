@@ -326,6 +326,7 @@ Use [`.cursor/rules/git.mdc`](.cursor/rules/git.mdc) for commit and PR title for
 - `ContentTypeValidator#static_content_types` is flattened: an entry of a nested static list (`[%i[png gfi], :pdf]`) must be checked at boot like a flat one, and is authorized at validation time (`#authorized_content_types_from_options` flattens too)
 - Metadata matchers check `#with_message` on several probes: an unanalyzable file (it carries a custom `message:`, shared by every error type) and files just out of the chained bounds (`BaseComparisonValidatorMatcher#custom_message_probe_values`, `DimensionValidatorMatcher#custom_message_probe_dimensions`, `AspectRatioValidatorMatcher::CUSTOM_MESSAGE_PROBES`), whose errors render the comparison message the gem translates. Probing only the unanalyzable file matched `media_metadata_missing`'s text, never `/must be less than 2 seconds/` (`spec/matchers/integration/default_message_spec.rb`)
 - `VideoAnalyzer#display_aspect_ratio` ignores a ratio with a zero side (`0:1`, `16:0`): a zero denominator made the computed height 0 (`media_metadata_missing`)
+- Matchers must keep working without RSpec loaded: `spec/matchers/integration/minitest_spec.rb` runs them from an `ActiveSupport::TestCase` in a separate process (its own `DATABASE_URL`)
 - Named and A-series `aspect_ratio` labels go through `active_storage_validations.aspect_ratios.*` (every locale; `spec/global/locales_spec.rb` enforces parity). Validator specs assert them with `localized { aspect_ratio_name(:square) }`
 
 ## Read First When Contributing

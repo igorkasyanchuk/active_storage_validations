@@ -29,6 +29,11 @@ class AspectRatio::Matcher < ApplicationRecord
   has_one_attached :allowing_one_is_1_2
   validates :allowing_one_is_1_2, aspect_ratio: :is_1_2
 
+  %i[a_series a_series_portrait a_series_landscape].each do |a_series_ratio|
+    has_one_attached :"allowing_one_#{a_series_ratio}"
+    validates :"allowing_one_#{a_series_ratio}", aspect_ratio: a_series_ratio
+  end
+
   has_one_attached :allow_blank
   validates :allow_blank, aspect_ratio: :square, allow_blank: true
 

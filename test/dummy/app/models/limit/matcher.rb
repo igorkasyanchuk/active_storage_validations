@@ -23,6 +23,9 @@ class Limit::Matcher < ApplicationRecord
     validates bound, limit: { "#{bound}": 3 }
   end
 
+  has_many_attached :exact_count
+  validates :exact_count, limit: { min: 2, max: 2 }
+
   has_many_attached :allow_blank
   validates :allow_blank, limit: { min: 1, max: 5 }, allow_blank: true
 

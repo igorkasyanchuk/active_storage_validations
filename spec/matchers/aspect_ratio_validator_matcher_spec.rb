@@ -111,6 +111,14 @@ RSpec.describe ActiveStorageValidations::Matchers::AspectRatioValidatorMatcher d
         it { is_expected_to_match_for(klass) }
       end
 
+      context "when the aspect ratios are given as an Array" do
+        subject(:configured_matcher) { matcher.allowing([ :square, :portrait ]) }
+
+        let(:model_attribute) { :allowing_several }
+
+        it { is_expected_to_match_for(klass) }
+      end
+
       context "when some specified aspect ratios match but not all" do
         subject(:configured_matcher) { matcher.allowing(:landscape, :square) }
 
@@ -209,6 +217,33 @@ RSpec.describe ActiveStorageValidations::Matchers::AspectRatioValidatorMatcher d
         let(:model_attribute) { :allowing_one_is_1_2 }
 
         it { is_expected_not_to_match_for(klass) }
+      end
+    end
+
+    # ISO 216 A-series ratios (1:√2) are probed in both orientations.
+    describe "A-series ratios" do
+      {
+        [ :allowing_one_a_series_portrait, :allowing, :a_series_portrait ] => true,
+        [ :allowing_one_a_series_portrait, :rejecting, :a_series_landscape ] => true,
+        [ :allowing_one_a_series_portrait, :allowing, :a_series ] => false,
+        [ :allowing_one_a_series_portrait, :allowing, :a_series_landscape ] => false,
+        [ :allowing_one_a_series_portrait, :allowing, :portrait ] => false,
+        [ :allowing_one_a_series_landscape, :allowing, :a_series_landscape ] => true,
+        [ :allowing_one_a_series_landscape, :rejecting, :a_series_portrait ] => true,
+        [ :allowing_one_a_series, :allowing, :a_series ] => true,
+        [ :allowing_one_a_series, :allowing, :a_series_portrait ] => true,
+        [ :allowing_one_a_series, :allowing, :a_series_landscape ] => true,
+        [ :allowing_one_a_series, :rejecting, :a_series_portrait ] => false,
+        [ :allowing_one_portrait, :rejecting, :a_series_portrait ] => false,
+        [ :allowing_one_is_x_y, :rejecting, :a_series ] => true
+      }.each do |(attribute, chain, ratio), expected|
+        context "when #{chain} :#{ratio} on :#{attribute}" do
+          subject(:configured_matcher) { matcher.public_send(chain, ratio) }
+
+          let(:model_attribute) { attribute }
+
+          it { expected ? is_expected_to_match_for(klass) : is_expected_not_to_match_for(klass) }
+        end
       end
     end
 
