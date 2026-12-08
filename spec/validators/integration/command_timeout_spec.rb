@@ -51,6 +51,80 @@ RSpec.describe "command timeout integration" do
     end
   end
 
+  # A validator's `timeout:` must reach the analyzer it runs: without it the
+  # analysis silently falls back to the global command_timeout (10 seconds).
+  describe "validator timeout reaching the analyzers" do
+    subject(:record) { klass.new(title: "Title").tap { |model| model.file.attach(file) } }
+
+    let(:klass) do
+      validations = self.validations
+      Class.new(ApplicationRecord) do
+        self.table_name = "projects"
+        def self.name = "TimeoutPassThroughCheck"
+
+        has_one_attached :file
+        validates :file, **validations
+      end
+    end
+
+    def analyzer_spy(analyzer_class)
+      allow(analyzer_class).to receive(:new).and_call_original
+      analyzer_class
+    end
+
+    {
+      "dimension (image)" => [ { dimension: { width: { max: 1000 }, timeout: 30.seconds } }, :image_150x150_file, :image ],
+      "aspect_ratio (image)" => [ { aspect_ratio: { with: :square, timeout: 30.seconds } }, :image_150x150_file, :image ],
+      "processable_file (image)" => [ { processable_file: { timeout: 30.seconds } }, :image_150x150_file, :image ],
+      "duration (audio)" => [ { duration: { less_than: 1.minute, timeout: 30.seconds } }, :audio_file, ActiveStorageValidations::Analyzer::AudioAnalyzer ],
+      "duration (video)" => [ { duration: { less_than: 1.minute, timeout: 30.seconds } }, :video_file, ActiveStorageValidations::Analyzer::VideoAnalyzer ],
+      "with_audio (video)" => [ { with_audio: { with: false, timeout: 30.seconds } }, :video_file, ActiveStorageValidations::Analyzer::VideoAnalyzer ],
+      "pages (pdf)" => [ { pages: { less_than: 10, timeout: 30.seconds } }, :pdf_150x150_file, ActiveStorageValidations::Analyzer::PdfAnalyzer ],
+      "content_type spoofing_protection: :file" => [ { content_type: { with: :png, spoofing_protection: :file, timeout: 30.seconds } }, :image_150x150_file, ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File ]
+    }.each do |description, (validations, file, analyzer)|
+      context "with #{description}" do
+        let(:validations) { validations }
+        let(:file) { public_send(file) }
+        let(:analyzer_class) do
+          next analyzer unless analyzer == :image
+
+          ActiveStorage.variant_processor == :vips ? ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips : ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick
+        end
+
+        it "builds the analyzer with the validator timeout" do
+          analyzer_spy(analyzer_class)
+          record.valid?
+          expect(analyzer_class).to have_received(:new).with(anything, timeout: 30.seconds)
+        end
+      end
+    end
+
+    context "with content_type spoofing_protection: :magika" do
+      let(:validations) { { content_type: { with: :png, spoofing_protection: :magika, timeout: 30.seconds } } }
+      let(:file) { image_150x150_file }
+      let(:magika) { ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika }
+
+      it "builds the analyzer with the validator timeout" do
+        allow(magika).to receive(:new).and_return(
+          instance_double(magika, content_type: { content_type: "image/png", content_type_backend: "magika" })
+        )
+        record.valid?
+        expect(magika).to have_received(:new).with(anything, timeout: 30.seconds)
+      end
+    end
+
+    context "without a validator timeout" do
+      let(:validations) { { pages: { less_than: 10 } } }
+      let(:file) { pdf_150x150_file }
+
+      it "lets the analyzer use the global command_timeout" do
+        analyzer_spy(ActiveStorageValidations::Analyzer::PdfAnalyzer)
+        record.valid?
+        expect(ActiveStorageValidations::Analyzer::PdfAnalyzer).to have_received(:new).with(anything)
+      end
+    end
+  end
+
   describe "timeout is not treated as a comparison bound" do
     context "with a duration comparison option" do
       let(:validator) do

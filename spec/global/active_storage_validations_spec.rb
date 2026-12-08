@@ -35,6 +35,29 @@ RSpec.describe ActiveStorageValidations do
     end
   end
 
+  # Specs change both settings and restore them, so the shipped defaults are
+  # read in a fresh process.
+  describe "default configuration" do
+    subject(:result) do
+      Open3.capture3(RbConfig.ruby, "-rbundler/setup", "-I", lib_path, "-e", script)
+    end
+
+    let(:lib_path) { File.expand_path("../../lib", __dir__) }
+    let(:script) do
+      <<~RUBY
+        require "active_storage_validations"
+        print ActiveStorageValidations.command_timeout.inspect, " ", ActiveStorageValidations.infer_file_field_accept.inspect
+      RUBY
+    end
+
+    it "times analyzer commands out after 10 seconds and infers the accept attribute" do
+      output, errors, status = result
+
+      expect(status).to be_success, errors
+      expect(output).to eq("10 seconds true")
+    end
+  end
+
   describe "concerns" do
     subject(:result) { instance.public_send(would_be_overrided_method, attachable) }
 

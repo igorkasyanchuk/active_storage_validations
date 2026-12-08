@@ -362,6 +362,14 @@ RSpec.describe ActiveStorageValidations::ContentTypeValidator do
 
           it { is_expected_to_have_error_options({ authorized_human_content_types: "MP3, M4A, MOV, MPG" }) }
         end
+
+        context "when Marcel knows no extension for the type ('application/x-ole-storage')" do
+          subject(:record) { model.valid.attach(png_file) and model }
+
+          let(:model) { validator_test_class::CheckValidityValidContentTypeOleStorage.new(params) }
+
+          it { is_expected_to_have_error_options({ authorized_human_content_types: "application/x-ole-storage" }) }
+        end
       end
 
       describe "media type wildcards (\"image/*\", as in the accept attribute)" do
@@ -448,6 +456,9 @@ RSpec.describe ActiveStorageValidations::ContentTypeValidator do
           expect(validator.send(:content_types_intersect?, "application/xml", "text/xml")).to be(true)
           expect(validator.send(:content_types_intersect?, "audio/mp4", "audio/x-m4a")).to be(true)
           expect(validator.send(:content_types_intersect?, "audio/aac", "audio/x-hx-aac-adts")).to be(true)
+          # libmagic names RAR application/x-rar on older releases, application/vnd.rar on newer ones.
+          expect(validator.send(:content_types_intersect?, "application/x-rar-compressed", "application/x-rar")).to be(true)
+          expect(validator.send(:content_types_intersect?, "application/x-rar-compressed", "application/vnd.rar")).to be(true)
         end
 
         it "resolves Marcel aliases when formatting human content types" do
@@ -739,6 +750,27 @@ RSpec.describe ActiveStorageValidations::ContentTypeValidator do
               )
               # rubocop:enable RSpec/AnyInstance
               expect(magika_model).to be_valid
+            end
+          end
+
+          context "and the blob was already analyzed with magika" do
+            before do
+              # rubocop:disable RSpec/AnyInstance -- analyzer created internally by the validator
+              allow_any_instance_of(ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika).to receive(:content_type).and_return(
+                { content_type: "image/jpeg", content_type_backend: "magika" }
+              )
+              # rubocop:enable RSpec/AnyInstance
+              magika_model.valid?
+              magika_model.save!
+            end
+
+            it "reuses the cached magika analysis" do
+              reloaded = validator_test_class::Check.find(magika_model.id)
+              reloaded.spoofing_protection_magika.attach(blob)
+              # rubocop:disable RSpec/AnyInstance -- analyzer created internally by the validator
+              expect_any_instance_of(ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika).not_to receive(:content_type)
+              # rubocop:enable RSpec/AnyInstance
+              expect(reloaded).to be_valid
             end
           end
 

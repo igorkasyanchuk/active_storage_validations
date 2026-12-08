@@ -349,6 +349,24 @@ RSpec.describe ActiveStorageValidations::DurationValidator do
           it { is_expected_to_be_valid }
         end
 
+        # The analyzed duration is rounded to the precision (milliseconds), not
+        # truncated: 1.9996s is 2.000s.
+        context "when the file is 1.9996s and the bound is less_than: 2.seconds" do
+          subject(:record) { model.less_than.attach(audio_5s) and model }
+
+          before { stub_duration(1.9996) }
+
+          it { is_expected_not_to_be_valid }
+        end
+
+        context "when the file is 1.9994s and the bound is less_than: 2.seconds" do
+          subject(:record) { model.less_than.attach(audio_5s) and model }
+
+          before { stub_duration(1.9994) }
+
+          it { is_expected_to_be_valid }
+        end
+
         context "when the file is 2.04s and the bound is less_than_or_equal_to: 2.seconds" do
           subject(:record) { model.less_than_or_equal_to_two.attach(audio_5s) and model }
 

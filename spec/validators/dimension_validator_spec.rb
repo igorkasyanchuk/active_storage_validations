@@ -748,6 +748,24 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
         it { is_expected_to_have_error_options(error_options) }
       end
 
+      # Only an analysis that measured both sides is compared.
+      [ [ 0, 150 ], [ 150, 0 ], [ nil, 150 ], [ 150, nil ] ].each do |width, height|
+        context "when the analysis only measured one side (#{width.inspect}x#{height.inspect})" do
+          subject(:record) { model.public_send(attribute).attach(image_150x150_file) and model }
+
+          let(:attribute) { :with_invalid_media_file }
+
+          before do
+            # rubocop:disable RSpec/AnyInstance -- validator instantiated by Active Model
+            allow_any_instance_of(described_class).to receive(:metadata_for).and_return({ width: width, height: height })
+            # rubocop:enable RSpec/AnyInstance
+          end
+
+          it { is_expected_not_to_be_valid }
+          it { is_expected_to_include_error_message("media_metadata_missing", error_options: { filename: image_150x150_file[:filename] }) }
+        end
+      end
+
       describe "when the attached file is missing from storage" do
         let(:attribute) { :width }
         let(:file_for_attachment_missing) { image_150x150_file }

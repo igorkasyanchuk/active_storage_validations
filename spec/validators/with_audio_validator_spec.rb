@@ -104,6 +104,22 @@ RSpec.describe ActiveStorageValidations::WithAudioValidator do
             it { is_expected_to_be_valid }
           end
 
+          context "when a PDF is attached" do
+            subject(:record) { model.public_send(attribute).attach(pdf_150x150_file) and model }
+
+            it { is_expected_to_be_valid }
+          end
+
+          # 4.x accepts a file it could not analyze when audio is forbidden
+          # (5.0 fails closed with media_metadata_missing).
+          context "when the file cannot be analyzed" do
+            subject(:record) do
+              model.public_send(attribute).attach(fixture_file("video_file_0ko.mp4", filename: "video_file_0ko.mp4", content_type: "video/mp4")) and model
+            end
+
+            it { is_expected_to_be_valid }
+          end
+
           context "when the video has an audio track" do
             subject(:record) { model.public_send(attribute).attach(video_with_audio_file) and model }
 
