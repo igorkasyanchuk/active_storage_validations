@@ -70,6 +70,7 @@
       - Calling `attach` twice before saving (`has_many_attached`, Rails 7.1+) no longer reports `attachment_missing` for the files of the first call: Rails hands them back as blobs not uploaded yet, so they are analyzed from the attached file
       - A validation in a reading role (`connected_to(role: :reading)`, automatic role switching on GET requests) no longer raises `ActiveRecord::ReadOnlyError` while caching an analysis: the result is kept in memory for that validation
       - A blob whose custom metadata is not a Hash (Rails' direct upload endpoint accepts `metadata: { custom: "x" }`) no longer raises `NoMethodError` from `valid?`, a 500 on upload
+      - ♻️ A video whose display aspect ratio has a zero side (`16:0`) is measured with its encoded height. It was measured 0 pixels high and failed `dimension` / `aspect_ratio` with `media_metadata_missing`
       - Video and audio analysis no longer raises on unexpected ffprobe output (invalid JSON, `N/A`, a `"90.0"` rotation, no side data): it fails closed
       - Windows: analyzer commands work again (they raised since 4.0)
       - An exception raised while a command runs (`Rack::Timeout`, job shutdown) kills the command instead of leaving it running

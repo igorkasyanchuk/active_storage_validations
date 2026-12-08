@@ -230,6 +230,56 @@ RSpec.describe ActiveStorageValidations::Analyzer::VideoAnalyzer do
 
       it { expect(metadata).to include(width: 828, height: 1792) }
     end
+
+    # Encoded with non-square pixels: the displayed height comes from the
+    # display aspect ratio, not from the encoded height.
+    context "with an anamorphic 720x576 video displayed 16:9" do
+      let(:width) { 720 }
+      let(:height) { 576 }
+      let(:ratio) { "16:9" }
+
+      it { expect(metadata).to include(width: 720, height: 405) }
+    end
+
+    context "with an anamorphic video rotated by 90" do
+      let(:width) { 720 }
+      let(:height) { 576 }
+      let(:ratio) { "16:9" }
+
+      before do
+        allow(analyzer).to receive(:media_from_path).and_return(
+          {
+            "streams" => [
+              {
+                "codec_type" => "video", "width" => 720, "height" => 576, "display_aspect_ratio" => "16:9",
+                "tags" => { "rotate" => "90" }
+              }
+            ],
+            "format" => {}
+          }
+        )
+      end
+
+      it { expect(metadata).to include(width: 405, height: 720) }
+    end
+
+    {
+      "0:1" => "a zero numerator",
+      "16:0" => "a zero denominator",
+      "N/A" => "an unparsable value",
+      "x:9" => "an unparsable numerator",
+      "16" => "a missing denominator"
+    }.each do |bad_ratio, description|
+      context "with #{description} (#{bad_ratio})" do
+        let(:width) { 720 }
+        let(:height) { 576 }
+        let(:ratio) { bad_ratio }
+
+        it "keeps the encoded height" do
+          expect(metadata).to include(width: 720, height: 576)
+        end
+      end
+    end
   end
 
   describe "malformed ffprobe output" do

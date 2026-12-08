@@ -83,7 +83,9 @@ module ActiveStorageValidations
       terms = descriptor.to_s.split(":", 2)
       numerator = parse_integer(terms[0])
       denominator = parse_integer(terms[1])
-      return if numerator.nil? || denominator.nil? || numerator.zero?
+      # A zero side means no known ratio (ffprobe writes 0:1); a zero
+      # denominator made the displayed height 0, so the video was unanalyzable.
+      return if numerator.nil? || denominator.nil? || numerator.zero? || denominator.zero?
 
       [ numerator, denominator ]
     end
