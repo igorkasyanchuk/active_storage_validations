@@ -38,6 +38,10 @@ class AspectRatio::Validator::Check < ApplicationRecord
     validates :"with_#{a_series_ratio}", aspect_ratio: a_series_ratio
   end
 
+  # A ratio written as a String
+  has_one_attached :with_regex_string
+  validates :with_regex_string, aspect_ratio: "is_16_9"
+
   # 4.x accepts every file when the list is empty (5.0 fails closed).
   has_one_attached :empty_list
   validates :empty_list, aspect_ratio: { in: [] }

@@ -273,6 +273,25 @@ RSpec.describe ActiveStorageValidations::AspectRatioValidator do
         end
       end
 
+      # validates :with_a_series, aspect_ratio: :a_series
+      # validates :with_a_series_portrait, aspect_ratio: :a_series_portrait
+      # validates :with_a_series_landscape, aspect_ratio: :a_series_landscape
+      {
+        [ :with_a_series, :image_595x842_file ] => true,
+        [ :with_a_series, :image_842x595_file ] => true,
+        [ :with_a_series_portrait, :image_595x842_file ] => true,
+        [ :with_a_series_portrait, :image_842x595_file ] => false,
+        [ :with_a_series_landscape, :image_842x595_file ] => true,
+        [ :with_a_series_landscape, :image_595x842_file ] => false,
+        [ :with_a_series, :image_150x150_file ] => false
+      }.each do |(attribute, file), expected|
+        context "when #{file} is attached to :#{attribute}" do
+          subject(:record) { model.public_send(attribute).attach(public_send(file)) and model }
+
+          it { expected ? is_expected_to_be_valid : is_expected_not_to_be_valid }
+        end
+      end
+
       context "when the file does not match" do
         # validates :with_a_series_portrait, aspect_ratio: :a_series_portrait
         subject(:record) { model.with_a_series_portrait.attach(image_700x500_file) and model }
@@ -283,6 +302,23 @@ RSpec.describe ActiveStorageValidations::AspectRatioValidator do
 
         it { is_expected_not_to_be_valid }
         it { is_expected_to_include_error_message("aspect_ratio_not_x_y", with_locales: [ "en" ], error_options: error_options) }
+      end
+    end
+
+    describe "a ratio written as a String" do
+      # validates :with_regex_string, aspect_ratio: "is_16_9"
+      subject(:record) { model.with_regex_string.attach(file) and model }
+
+      context "with a 16:9 image" do
+        let(:file) { is_16_9_image_file }
+
+        it { is_expected_to_be_valid }
+      end
+
+      context "with a square image" do
+        let(:file) { square_image_file }
+
+        it { is_expected_not_to_be_valid }
       end
     end
 
@@ -340,6 +376,18 @@ RSpec.describe ActiveStorageValidations::AspectRatioValidator do
         before { stub_dimensions(854, 480) }
 
         it { is_expected_to_be_valid }
+      end
+
+      # Only an analysis that measured both sides is compared.
+      [ [ 0, 768 ], [ 1366, 0 ], [ nil, 768 ], [ 1366, nil ] ].each do |width, height|
+        context "when the analysis only measured one side (#{width.inspect}x#{height.inspect})" do
+          subject(:record) { model.public_send(attribute).attach(square_image_file) and model }
+
+          before { stub_dimensions(width, height) }
+
+          it { is_expected_not_to_be_valid }
+          it { is_expected_to_include_error_message("media_metadata_missing", error_options: { filename: square_image_file[:filename] }) }
+        end
       end
 
       context "when the image is 2 pixels off 16:9 (1920x1082)" do

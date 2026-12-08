@@ -134,6 +134,36 @@ RSpec.describe ActiveStorageValidations::ProcessableFileValidator do
       it_behaves_like "reports attachment_missing"
     end
 
+    # libvips reads the header only, ImageMagick decodes the image (README).
+    describe "a truncated image whose header is intact" do
+      # validates :has_to_be_processable, processable_file: true
+      subject(:record) { model.has_to_be_processable.attach(image_1920x1080_truncated_file) and model }
+
+      context "with libvips", image_processor: :vips do
+        around do |example|
+          previous = ActiveStorage.variant_processor
+          ActiveStorage.variant_processor = :vips
+          example.run
+        ensure
+          ActiveStorage.variant_processor = previous
+        end
+
+        it { is_expected_to_be_valid }
+      end
+
+      context "with ImageMagick", image_processor: :mini_magick do
+        around do |example|
+          previous = ActiveStorage.variant_processor
+          ActiveStorage.variant_processor = :mini_magick
+          example.run
+        ensure
+          ActiveStorage.variant_processor = previous
+        end
+
+        it { is_expected_not_to_be_valid }
+      end
+    end
+
     context "when using Vips with untrusted loaders blocked", image_processor: :vips do
       # Rails 7.2.3.2+ / 8.0.5.1+ / 8.1.3.1+ call Vips.block_untrusted(true), so
       # analysis of formats with untrusted loaders returns empty metadata by design.
@@ -185,6 +215,25 @@ RSpec.describe ActiveStorageValidations::ProcessableFileValidator do
         it { is_expected_to_be_valid }
       end
 
+      %i[image_16x16_ico_file image_16x16_jp2_file image_16x16_jxl_file].each do |file|
+        context "when provided with #{file.to_s.delete_suffix('_file').delete_prefix('image_16x16_').upcase}" do
+          # validates :has_to_be_processable, processable_file: true
+          subject(:record) { model.has_to_be_processable.attach(public_send(file)) and model }
+
+          # Without IMAGE_PROCESSOR, ImageMagick would analyze them, and it may
+          # lack the JPEG 2000 / JPEG XL delegates.
+          around do |example|
+            previous = ActiveStorage.variant_processor
+            ActiveStorage.variant_processor = :vips
+            example.run
+          ensure
+            ActiveStorage.variant_processor = previous
+          end
+
+          it { is_expected_to_be_valid }
+        end
+      end
+
       context "when provided with a binary PPM (Marcel has no magic for it)" do
         # validates :has_to_be_processable, processable_file: true
         subject(:record) { model.has_to_be_processable.attach(ppm) and model }
@@ -216,6 +265,28 @@ RSpec.describe ActiveStorageValidations::ProcessableFileValidator do
 
           it { is_expected_not_to_be_valid }
           it { is_expected_to_include_error_message("file_not_processable", error_options: { filename: not_an_image[:filename] }) }
+        end
+      end
+
+      # libvips refuses those formats only when it blocks its untrusted loaders
+      # (older Rails do not): otherwise it tried to decode the file, and a file
+      # it could not decode is not processable, whatever its first bytes.
+      context "when libvips does not block its untrusted loaders" do
+        # validates :has_to_be_processable, processable_file: true
+        subject(:record) { model.has_to_be_processable.attach(corrupt_bmp) and model }
+
+        # A BMP header whose width and height are zeroed: still a BMP to Marcel.
+        let(:corrupt_bmp) do
+          header = File.binread(Rails.root.join("public", "most_common_mime_types", "example.bmp"), 54)
+          header[18, 8] = "\x00".b * 8
+          { io: StringIO.new(header), filename: "image.bmp", content_type: "image/bmp" }
+        end
+
+        before { allow(described_class).to receive(:vips_untrusted_operations_blocked?).and_return(false) }
+
+        it "does not excuse a BMP it could not decode" do
+          expect(Marcel::Magic.by_magic(StringIO.new(corrupt_bmp[:io].string))&.type).to eq("image/bmp")
+          is_expected_not_to_be_valid
         end
       end
 

@@ -57,6 +57,11 @@ module FixtureFiles
     fixture_file("image_150x150_truncated.png", filename: "image_150x150_truncated.png", content_type: "image/png")
   end
 
+  # The first 60% of image_1920x1080.png: its header is intact.
+  def image_1920x1080_truncated_file
+    fixture_file("image_1920x1080_truncated.png", filename: "image_1920x1080_truncated.png", content_type: "image/png")
+  end
+
   def image_500x500_file
     fixture_file("image_500x500.png", filename: "image_500x500_file.png", content_type: "image/png")
   end
@@ -82,6 +87,28 @@ module FixtureFiles
     fixture_file("image_600x800.png", filename: "image_600x800_file.png", content_type: "image/png")
   end
   alias portrait_image_file image_600x800_file
+
+  # A4 at 72 dpi (ISO 216, 1:√2), portrait and landscape.
+  def image_595x842_file
+    fixture_file("image_595x842.png", filename: "image_595x842_file.png", content_type: "image/png")
+  end
+
+  def image_842x595_file
+    fixture_file("image_842x595.png", filename: "image_842x595_file.png", content_type: "image/png")
+  end
+
+  # Formats with libvips untrusted loaders (ICO, JPEG 2000, JPEG XL).
+  def image_16x16_ico_file
+    fixture_file("image_16x16.ico", filename: "image_16x16.ico", content_type: "image/vnd.microsoft.icon")
+  end
+
+  def image_16x16_jp2_file
+    fixture_file("image_16x16.jp2", filename: "image_16x16.jp2", content_type: "image/jp2")
+  end
+
+  def image_16x16_jxl_file
+    fixture_file("image_16x16.jxl", filename: "image_16x16.jxl", content_type: "image/jxl")
+  end
 
   def image_1200x900_file
     fixture_file("image_1200x900.png", filename: "image_1200x900_file.png", content_type: "image/png")
