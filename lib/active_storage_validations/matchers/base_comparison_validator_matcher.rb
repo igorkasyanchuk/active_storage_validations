@@ -205,12 +205,28 @@ module ActiveStorageValidations
       def is_custom_message_valid?
         return true unless @custom_message
 
-        mock_value_for(io, -smallest_measurement) do
-          attach_file
-          validate
-          detach_file
-          has_an_error_message_which_is_custom_message?
+        custom_message_probe_values.any? do |value|
+          mock_value_for(io, value) do
+            attach_file
+            validate
+            detach_file
+            has_an_error_message_which_is_custom_message?
+          end
         end
+      end
+
+      # A value below every bound (an unanalyzable file for duration / pages)
+      # gets the validator's custom `message:`, which every error type shares.
+      # Without one, the message an error renders depends on its type: a value
+      # just out of the chained bounds renders the comparison message, so
+      # `with_message(/must be less than 2 seconds/)` matches a duration validator.
+      def custom_message_probe_values
+        out_of_bounds = [
+          (@max + smallest_measurement if @max && @max != Float::INFINITY),
+          (@min - smallest_measurement if @min && @min - smallest_measurement >= lowest_comparable_value),
+          (@exact + smallest_measurement if @exact)
+        ]
+        [ -smallest_measurement, *out_of_bounds.compact ]
       end
 
       def mock_value_for(io, size)

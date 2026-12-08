@@ -104,12 +104,20 @@ module ActiveStorageValidations
       def is_custom_message_valid?
         return true unless @custom_message
 
-        mock_dimensions_for(-1, -1) do
-          validate
-          detach_file
-          has_an_error_message_which_is_custom_message?
+        CUSTOM_MESSAGE_PROBES.any? do |width, height|
+          mock_dimensions_for(width, height) do
+            validate
+            detach_file
+            has_an_error_message_which_is_custom_message?
+          end
         end
       end
+
+      # An unanalyzable file gets the validator's custom `message:`, shared by
+      # every error type. Without one, a shape the validator rejects renders the
+      # ratio's message (`with_message(/must be square/)`): any validator rejects
+      # one of a square, a portrait and a landscape image.
+      CUSTOM_MESSAGE_PROBES = [ [ -1, -1 ], [ 100, 100 ], [ 100, 200 ], [ 200, 100 ] ].freeze
 
       def mock_dimensions_for(width, height)
         Matchers.mock_metadata(io, { width: width, height: height }) do

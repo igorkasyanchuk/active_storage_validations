@@ -303,11 +303,26 @@ module ActiveStorageValidations
       def is_custom_message_valid?
         return true unless @custom_message
 
-        mock_dimensions_for(-1, -1) do
-          validate
-          detach_file
-          has_an_error_message_which_is_custom_message?
+        custom_message_probe_dimensions.any? do |width, height|
+          mock_dimensions_for(width, height) do
+            validate
+            detach_file
+            has_an_error_message_which_is_custom_message?
+          end
         end
+      end
+
+      # An unanalyzable file gets the validator's custom `message:`, shared by
+      # every error type. Without one, a size just out of the chained bounds
+      # renders the bound's message (`with_message(/width must be equal to 150/)`).
+      def custom_message_probe_dimensions
+        out_of_bounds = [
+          ([ @width_max + 1, valid_height ] if @width_max),
+          ([ @width_min - 1, valid_height ] if @width_min && @width_min > 1),
+          ([ valid_width, @height_max + 1 ] if @height_max),
+          ([ valid_width, @height_min - 1 ] if @height_min && @height_min > 1)
+        ]
+        [ [ -1, -1 ], *out_of_bounds.compact ]
       end
 
       def mock_dimensions_for(width, height)
