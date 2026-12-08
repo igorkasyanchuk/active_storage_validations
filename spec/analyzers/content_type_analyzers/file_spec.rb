@@ -255,6 +255,25 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
     end
   end
 
+  describe "ActiveStorage.paths[:file]" do
+    let(:attachable) { { io: open_fixture(Rails.root.join("public", "image_150x150.png")), filename: "image_150x150.png", content_type: "image/png" } }
+
+    around do |example|
+      previous = ActiveStorage.paths[:file]
+      ActiveStorage.paths[:file] = "/nonexistent/asv/file"
+      example.run
+    ensure
+      ActiveStorage.paths[:file] = previous
+    end
+
+    it "runs the configured binary" do
+      expect { described_class.new(attachable).content_type }.to raise_error(
+        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::CommandLineToolNotInstalledError,
+        "file command-line tool is not installed"
+      )
+    end
+  end
+
   describe "timeouts" do
     let(:path) { Rails.root.join("public", "image_150x150.png").to_s }
     let(:attachable) do

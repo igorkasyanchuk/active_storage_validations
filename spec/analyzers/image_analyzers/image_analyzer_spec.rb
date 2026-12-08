@@ -3,6 +3,43 @@
 require "rails_helper"
 
 RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer do
+  # An app can set variant_processor to :vips without the ruby-vips gem (or
+  # :mini_magick without mini_magick): analysis fails closed instead of
+  # raising LoadError from valid?.
+  describe "when the image library gem is not installed" do
+    subject(:metadata) { analyzer.metadata }
+
+    let(:attachable) do
+      { io: open_fixture(Rails.root.join("public", "image_150x150.png")), filename: "image_150x150.png", content_type: "image/png" }
+    end
+
+    around do |example|
+      described_class.reset_supported_analyzers_cache!
+      example.run
+    ensure
+      described_class.reset_supported_analyzers_cache!
+    end
+
+    {
+      ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick => "mini_magick",
+      ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips => "vips"
+    }.each do |analyzer_class, gem_name|
+      context "with #{analyzer_class.name.demodulize} (#{gem_name})" do
+        let(:analyzer) { analyzer_class.new(attachable) }
+
+        before { allow(analyzer).to receive(:require).with(gem_name).and_raise(LoadError) }
+
+        it { is_expected.to eq({}) }
+
+        it "logs why the image is not analyzed" do
+          allow(Rails.logger).to receive(:info)
+          metadata
+          expect(Rails.logger).to have_received(:info).with(/isn't installed/)
+        end
+      end
+    end
+  end
+
   describe "support cache" do
     let(:analyzer_class) do
       Class.new(described_class) do

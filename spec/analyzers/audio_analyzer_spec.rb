@@ -59,6 +59,69 @@ RSpec.describe ActiveStorageValidations::Analyzer::AudioAnalyzer do
     end
   end
 
+  # Browser MediaRecorder WebM carries no duration in its container nor its
+  # streams: the analyzer runs ffprobe a second time, over the packets.
+  describe "packet duration fallback" do
+    subject(:metadata) { analyzer.metadata }
+
+    let(:attachable) { audio_4s_no_duration_webm }
+    let(:streams) do
+      { "streams" => [ { "codec_type" => "audio", "sample_rate" => "48000" } ], "format" => {} }.to_json
+    end
+
+    before do
+      allow(analyzer).to receive(:run_command).and_return(successful_command_result(streams), packets)
+    end
+
+    context "with packets carrying their start and duration" do
+      let(:packets) { successful_command_result("0.000000,0.020000\n3.979600,0.020000\n") }
+
+      it "rounds the end of the last packet to the millisecond" do
+        expect(metadata[:duration]).to eq(4.0)
+      end
+    end
+
+    context "with packets missing their start or their duration" do
+      let(:packets) { successful_command_result("N/A,0.020000\n2.500000,\n1.000000,0.020000\n") }
+
+      it "skips the packets without a start and counts no duration as 0" do
+        expect(metadata[:duration]).to eq(2.5)
+      end
+    end
+
+    context "when the packets cannot be read" do
+      let(:packets) do
+        ActiveStorageValidations::ASVCommandable::CommandResult.new(
+          stdout: "", stderr: "error", status: instance_double(Process::Status, success?: false), timed_out: false
+        )
+      end
+
+      it "reports no duration" do
+        expect(metadata).to eq({ sample_rate: 48000, audio: true })
+      end
+    end
+
+    context "when reading the packets times out" do
+      let(:packets) { timed_out_command_result }
+
+      it "reports no duration" do
+        expect(metadata).to eq({ sample_rate: 48000, audio: true })
+      end
+    end
+  end
+
+  describe "playlists" do
+    subject(:metadata) { analyzer.metadata }
+
+    let(:attachable) { { io: StringIO.new("#EXTM3U\n#EXTINF:10,\ntrack.mp3\n"), filename: "radio.m3u8", content_type: "audio/mpegurl" } }
+
+    it "never runs ffprobe on a playlist declared as audio" do
+      allow(analyzer).to receive(:run_command).and_call_original
+      expect(metadata).to eq({})
+      expect(analyzer).not_to have_received(:run_command)
+    end
+  end
+
   describe "timeouts" do
     let(:path) { Rails.root.join("public", "audio_2s.mp3").to_s }
     let(:attachable) do

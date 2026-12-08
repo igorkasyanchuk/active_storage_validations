@@ -71,6 +71,24 @@ RSpec.describe ActiveStorageValidations::Analyzer::VideoAnalyzer do
       end
     end
 
+    [ 270, -270 ].each do |angle|
+      context "when the Display Matrix rotation is #{angle}" do
+        let(:rotation) { { "side_data_list" => [ { "side_data_type" => "Display Matrix", "rotation" => angle.to_f } ] } }
+
+        it "swaps width and height" do
+          expect(metadata).to include(width: 500, height: 700, angle: angle)
+        end
+      end
+    end
+
+    context "when the rotation is 180" do
+      let(:rotation) { { "tags" => { "rotate" => "180" } } }
+
+      it "keeps width and height" do
+        expect(metadata).to include(width: 700, height: 500, angle: 180)
+      end
+    end
+
     context "when the rotation cannot be parsed" do
       let(:rotation) { { "tags" => { "rotate" => "unknown" } } }
 
@@ -282,6 +300,24 @@ RSpec.describe ActiveStorageValidations::Analyzer::VideoAnalyzer do
     end
   end
 
+  describe "ActiveStorage.paths[:ffprobe]" do
+    let(:attachable) { video_file }
+
+    around do |example|
+      previous = ActiveStorage.paths[:ffprobe]
+      ActiveStorage.paths[:ffprobe] = "/nonexistent/asv/ffprobe"
+      example.run
+    ensure
+      ActiveStorage.paths[:ffprobe] = previous
+    end
+
+    # The real ffprobe would measure the file: an empty result proves the
+    # configured path was run (and that a missing binary fails closed).
+    it "runs the configured binary" do
+      expect(described_class.new(attachable).metadata).to eq({})
+    end
+  end
+
   describe "malformed ffprobe output" do
     let(:attachable) { video_file }
 
@@ -367,6 +403,67 @@ RSpec.describe ActiveStorageValidations::Analyzer::VideoAnalyzer do
         allow(analyzer).to receive(:run_command).and_call_original
         metadata
         expect(analyzer).not_to have_received(:run_command)
+      end
+    end
+  end
+
+  # Playlists are recognized from their first bytes before ffprobe runs. The
+  # format ffprobe reports is the second line of defence, for a playlist the
+  # heads miss: its streams belong to the files it names, not to the upload.
+  describe "playlists recognized by ffprobe only" do
+    subject(:metadata) { analyzer.metadata }
+
+    let(:attachable) { video_file }
+    let(:ffprobe_output) do
+      {
+        "streams" => [ { "codec_type" => "video", "width" => 150, "height" => 150, "duration" => "1.0" } ],
+        "format" => { "format_name" => format_name, "duration" => "1.0" }
+      }.to_json
+    end
+
+    before { allow(analyzer).to receive(:run_command).and_return(successful_command_result(ffprobe_output)) }
+
+    %w[hls dash concat].each do |playlist_format|
+      context "when ffprobe reports the #{playlist_format} format" do
+        let(:format_name) { playlist_format }
+
+        it { is_expected.to eq({}) }
+      end
+    end
+
+    context "when ffprobe reports several format names, one of them a playlist" do
+      let(:format_name) { "mov,hls" }
+
+      it { is_expected.to eq({}) }
+    end
+
+    context "when ffprobe reports a media format" do
+      let(:format_name) { "mov,mp4,m4a,3gp,3g2,mj2" }
+
+      it { is_expected.to include(width: 150, height: 150) }
+    end
+  end
+
+  describe "playlist heads" do
+    subject(:metadata) { analyzer.metadata }
+
+    let(:attachable) { { io: StringIO.new(content), filename: "clip.mp4", content_type: "video/mp4" } }
+
+    before { allow(analyzer).to receive(:run_command).and_call_original }
+
+    {
+      "an HLS playlist with a byte order mark" => "\xEF\xBB\xBF#EXTM3U\n#EXTINF:10,\nclip.ts\n",
+      "an HLS playlist after blank lines" => "\n  \n#EXTM3U\n#EXTINF:10,\nclip.ts\n",
+      "a DASH manifest after an XML comment" => %(<?xml version="1.0"?>\n<!-- generated -->\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011"></MPD>\n),
+      "an ffconcat list after blank lines" => "\n\nffconcat version 1.0\nfile 'clip.mp4'\n"
+    }.each do |description, playlist|
+      context "with #{description}" do
+        let(:content) { playlist.b }
+
+        it "never runs ffprobe on it" do
+          expect(metadata).to eq({})
+          expect(analyzer).not_to have_received(:run_command)
+        end
       end
     end
   end

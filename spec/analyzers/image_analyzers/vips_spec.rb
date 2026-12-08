@@ -80,6 +80,27 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips, image_pr
       ActiveSupport::Notifications.unsubscribe(subscriber) if defined?(subscriber) && subscriber
     end
 
+    # ActiveStorageValidations.command_timeout = nil (or timeout: nil) disables
+    # the deadline: the image is loaded in the calling thread.
+    context "without a deadline" do
+      let(:analyzer) { described_class.new(attachable, timeout: nil) }
+
+      it "returns the metadata" do
+        expect(analyzer.metadata).to eq({ width: 150, height: 150 })
+      end
+
+      it "does not start a load thread" do
+        allow(Thread).to receive(:new).and_call_original
+        analyzer.metadata
+        expect(Thread).not_to have_received(:new)
+      end
+    end
+
+    it "returns empty metadata when libvips raises while reading the image" do
+      allow(analyzer).to receive(:rotated_image?).and_raise(::Vips::Error, "corrupt header")
+      expect(analyzer.metadata).to eq({})
+    end
+
     it "returns empty metadata for unsupported files without raising" do
       allow(analyzer).to receive(:open_vips_image).and_return(nil)
       expect(analyzer.metadata).to eq({})

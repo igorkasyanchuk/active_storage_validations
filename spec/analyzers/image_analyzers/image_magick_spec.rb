@@ -176,6 +176,25 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
       expect(info.valid?).to be(false)
     end
 
+    # Fields: %w %h %W %H %m %[EXIF:Orientation] %[orientation]
+    it "keeps the EXIF orientation of a PNG" do
+      info = analyzer.send(:parse_identify_output, "150\t100\t150\t100\tPNG\t6\tRightTop\n")
+
+      expect(analyzer.send(:rotated_image?, info)).to be(true)
+    end
+
+    it "ignores the orientation of a PNG that only ImageMagick's orNT chunk carries" do
+      info = analyzer.send(:parse_identify_output, "150\t100\t150\t100\tPNG\t\tRightTop\n")
+
+      expect(analyzer.send(:rotated_image?, info)).to be(false)
+    end
+
+    it "keeps the orientation of a JPEG" do
+      info = analyzer.send(:parse_identify_output, "150\t100\t150\t100\tJPEG\t6\tRightTop\n")
+
+      expect(analyzer.send(:rotated_image?, info)).to be(true)
+    end
+
     it "uses the first frame of multi-frame identify output" do
       stdout = "150\t150\t150\t150\tPNG\t\tUndefined\n300\t200\t300\t200\tPNG\t\tRightTop\n"
       info = analyzer.send(:parse_identify_output, stdout)

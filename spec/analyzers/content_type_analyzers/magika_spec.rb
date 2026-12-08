@@ -73,6 +73,39 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika d
       end
     end
 
+    # Magika prints an Array for several files and may print a single object.
+    context "when Magika JSON is a single object instead of an Array" do
+      before { allow(analyzer).to receive(:run_command).and_return(successful_command_result(JSON.parse(magika_json).first.to_json)) }
+
+      it "returns the mime type from it" do
+        expect(content_type).to eq({ content_type: "image/png", content_type_backend: "magika" })
+      end
+    end
+
+    context "when Magika reports a status other than ok" do
+      before do
+        payload = JSON.parse(magika_json)
+        payload.first["result"]["status"] = "file_not_found_error"
+        allow(analyzer).to receive(:run_command).and_return(successful_command_result(payload.to_json))
+      end
+
+      it "returns nil" do
+        expect(content_type).to be_nil
+      end
+    end
+
+    context "when Magika reports a blank mime type" do
+      before do
+        payload = JSON.parse(magika_json)
+        payload.first["result"]["value"]["output"]["mime_type"] = ""
+        allow(analyzer).to receive(:run_command).and_return(successful_command_result(payload.to_json))
+      end
+
+      it "returns nil" do
+        expect(content_type).to be_nil
+      end
+    end
+
     context "when the magika command-line tool is not found" do
       before { allow(Process).to receive(:spawn).and_raise(Errno::ENOENT) }
 
@@ -97,6 +130,25 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika d
           content_type_backend: "magika"
         )
       end
+    end
+  end
+
+  describe "ActiveStorage.paths[:magika]" do
+    let(:attachable) { { io: open_fixture(Rails.root.join("public", "image_150x150.png")), filename: "image_150x150.png", content_type: "image/png" } }
+
+    around do |example|
+      previous = ActiveStorage.paths[:magika]
+      ActiveStorage.paths[:magika] = "/nonexistent/asv/magika"
+      example.run
+    ensure
+      ActiveStorage.paths[:magika] = previous
+    end
+
+    it "runs the configured binary" do
+      expect { described_class.new(attachable).content_type }.to raise_error(
+        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::CommandLineToolNotInstalledError,
+        "magika command-line tool is not installed"
+      )
     end
   end
 

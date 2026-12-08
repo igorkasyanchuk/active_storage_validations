@@ -135,6 +135,24 @@ RSpec.describe ActiveStorageValidations::Analyzer::PdfAnalyzer do
     end
   end
 
+  describe "ActiveStorage.paths[:pdfinfo]" do
+    let(:attachable) { pdf_150x150_file }
+
+    around do |example|
+      previous = ActiveStorage.paths[:pdfinfo]
+      ActiveStorage.paths[:pdfinfo] = "/nonexistent/asv/pdfinfo"
+      example.run
+    ensure
+      ActiveStorage.paths[:pdfinfo] = previous
+    end
+
+    # The real pdfinfo would measure the file: an empty result proves the
+    # configured path was run (and that a missing binary fails closed).
+    it "runs the configured binary" do
+      expect(described_class.new(attachable).metadata).to eq({})
+    end
+  end
+
   describe "timeouts" do
     let(:path) { Rails.root.join("public", "pdf_150x150.pdf").to_s }
     let(:attachable) do
