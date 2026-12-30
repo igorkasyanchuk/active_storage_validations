@@ -14,6 +14,7 @@ Go through this table. If no row matches, you are done.
 | If your app… | Then… | Details |
 | --- | --- | --- |
 | Runs Rails 7.0 or 7.1 | Upgrade to Rails 7.2+, or stay on 4.2 | [Rails 7.2 or later](#rails-72-or-later) |
+| Validates a `has_many_attached` with `content_type`, `dimension`, `aspect_ratio`, `duration`, `pages`, `processable_file` or `with_audio` | [Look for saved files](#saved-files-of-a-has_many_attached-are-validated) that break a rule before you deploy | [Saved files validated](#saved-files-of-a-has_many_attached-are-validated) |
 | Has a custom `message:` (or a gem I18n key overridden in your locales) interpolating a raw option such as `%{less_than}` | Use the documented value (`%{max}`, `%{min}`, `%{exact}`, …) | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Reads raw options (`less_than_or_equal_to`, `width`, …) from `errors.details` | Read the documented value, or the option from the model | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Passes an endless / beginless Range (`between: 1.kilobyte..`, `width: { in: 100.. }`) | Use a single-bound option | [Unbounded ranges](#unbounded-between--dimension-ranges) |
@@ -40,6 +41,58 @@ Optional, ops only: three analyzer fixes change cached metadata, so blobs analyz
 **Who is affected?** Applications on Rails 7.0 or 7.1. The Rails team stopped fixing security issues in them in April and October 2025.
 
 Bundler does not install 5.x on those versions: it keeps 4.2, which holds every fix of this release that is not a breaking change. Upgrade Rails first, then the gem.
+
+### Saved files of a `has_many_attached` are validated
+
+**Who is affected?** Applications with a `has_many_attached` whose saved files break one of its `content_type`, `dimension`, `aspect_ratio`, `duration`, `pages`, `processable_file` or `with_audio` rules. These are usually files saved before the rule was added or tightened, or while its condition (`if: :published?`) was not met.
+
+**What changed.** Those validators only checked the files of a `has_many_attached` when one was added. They now check them on every save, as they already did for a `has_one_attached`, and as Rails validators do for any attribute. A record keeping a file that breaks a rule can no longer be saved, even when only its title changes. `size`, `total_size` and `limit` already worked that way.
+
+**How to find the attributes concerned.** Run this script in a console connected to your production data, **before upgrading** (it also works on 5.x):
+
+```ruby
+Rails.application.eager_load!
+files_only = %i[content_type dimension aspect_ratio duration pages processable_file with_audio]
+report = Hash.new { |hash, key| hash[key] = [] }
+
+# Rails touches a record when the gem stores an analysis on one of its files.
+ActiveRecord::Base.no_touching do
+  ActiveRecord::Base.descendants.reject(&:abstract_class?).each do |model|
+    model.reflect_on_all_attachments.select { |attachment| attachment.macro == :has_many_attached }.each do |attachment|
+      name = attachment.name
+      next if model.validators_on(name).none? { |validator| validator.class.name.start_with?("ActiveStorageValidations::") }
+
+      ids = ActiveStorage::Attachment.where(name: name, record_type: model.polymorphic_name).distinct.pluck(:record_id)
+      model.where(model.primary_key => ids).find_each do |record|
+        next unless record.instance_of?(model) # single table inheritance
+
+        # Nothing is saved: assigning the saved files again makes 4.x validate them.
+        record.public_send("#{name}=", record.public_send(name).blobs.to_a)
+        record.valid?
+        record.errors.where(name).each do |error|
+          validator = error.options[:validator_type]
+          report["#{model.name}##{name} (#{validator}: #{error.type})"] |= [ record.id ] if files_only.include?(validator)
+        end
+      end
+    end
+  end
+end
+
+report.each { |rule, record_ids| puts "#{rule}: #{record_ids.size} record(s), e.g. #{record_ids.first(5).join(", ")}" }
+puts "Nothing to do" if report.empty?
+```
+
+An empty report means nothing changes for you. Otherwise each line names an attribute, the rule its files break, and the records to look at. Good to know before running it:
+
+- It saves none of your records (nor their `updated_at`), but the gem stores its analysis on the blobs, as any validation does. A file never analyzed before is downloaded once, so on a large table run it from a background job or on a copy of the data
+- It runs in the default validation context: a rule with `on: :publish` is not checked unless you pass it (`record.valid?(:publish)`)
+- `attachment_missing` means that the file is gone from the storage service
+
+**How to fix.** Fix or remove the files, or keep the 4.x behavior for the attributes listed, by validating their files only when they change:
+
+```ruby
+validates :photos, content_type: :png, if: -> { attachment_changes.key?("photos") }
+```
 
 ### Validator options are no longer forwarded to `errors.add`
 

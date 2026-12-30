@@ -135,6 +135,16 @@ RSpec.shared_examples "ASVAttachable" do
         subject.save!(validate: false)
       end
 
+      it "still reports errors for the persisted invalid file" do
+        expect(subject.class.find(subject.id).invalid?).to be(true)
+      end
+
+      it "ignores the persisted invalid file once marked for destruction" do
+        subject.asv_attachables.first.mark_for_destruction
+
+        expect(subject.valid?).to be(true)
+      end
+
       it "ignores the persisted invalid file once marked for destruction when a new file is attached" do
         subject.asv_attachables.first.mark_for_destruction
         subject.asv_attachables.attach(file_matching_requirements)

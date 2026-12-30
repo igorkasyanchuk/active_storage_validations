@@ -2,10 +2,9 @@
 
 require "rails_helper"
 
-# Validating a saved record whose files did not change ran an EXISTS query on
-# active_storage_attachments for every validator of every has_many_attached:
-# twice per metadata validator (ActiveModel's `value.blank?`, then the
-# validator's own `attached?`), although those validators only check new files.
+# The saved files of a has_many_attached are validated on every save. They are
+# loaded once for all the validators of the attribute (attachments, then
+# blobs), not with a query per validator or per file.
 RSpec.describe "Validating a saved record without new files" do
   subject(:record) { klass.find(saved_record.id) }
 
@@ -34,7 +33,22 @@ RSpec.describe "Validating a saved record without new files" do
 
   it { is_expected_to_be_valid }
 
-  it "does not query the attachments of the metadata validators" do
+  it "loads the attachments and the blobs of each attribute once" do
+    attributes = klass.reflect_on_all_attachments.map(&:name)
+
+    expect(queries_during { record.valid? }.size).to eq(attributes.size * 2)
+  end
+
+  it "does not query a blob per file" do
+    record.images.attach([ image_150x150_file, image_150x150_file ])
+    reloaded = klass.find(record.id)
+
+    expect(queries_during { reloaded.valid? }.size).to eq(klass.reflect_on_all_attachments.size * 2)
+  end
+
+  it "does not query a second time" do
+    record.valid?
+
     expect(queries_during { record.valid? }).to be_empty
   end
 
@@ -43,7 +57,7 @@ RSpec.describe "Validating a saved record without new files" do
     let(:saved_record) { klass.create!(images: [ image_150x150_file ]) }
 
     it "keeps Active Model's blank check" do
-      expect(queries_during { record.valid? }.size).to eq(1)
+      expect(queries_during { record.valid? }.size).to eq(3)
     end
   end
 end

@@ -44,7 +44,7 @@ module ActiveStorageValidations
       return if no_attachments_to_validate?(record, attribute)
 
       # An empty list fails closed (aspect_ratio_invalid) rather than skipping.
-      validate_changed_files_from_metadata(record, attribute, METADATA_KEYS, authorized_aspect_ratios(record))
+      validate_files_from_metadata(record, attribute, METADATA_KEYS, authorized_aspect_ratios(record))
     end
 
     private

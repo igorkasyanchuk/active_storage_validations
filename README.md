@@ -200,6 +200,16 @@ Notes:
 <br>
 <br>
 
+**Saved files are validated too**<br>
+Like any Rails validator, the gem's validators run on every save of the record, even when its files did not change. A saved file that breaks a rule therefore blocks the save, whether it is a `has_one_attached` or a `has_many_attached`: a rule you add or tighten later also applies to the files already there, and so does a conditional rule (`if: :published?`) once its condition is met. Files already analyzed are not analyzed again (see **Performance optimization** below).
+
+To validate the files of an attribute only when they change, use `if:`:
+```ruby
+validates :photos, content_type: :png, if: -> { attachment_changes.key?("photos") }
+```
+<br>
+<br>
+
 **Attachments marked for destruction**<br>
 Files whose attachment is marked for destruction (e.g. nested attributes with `_destroy`) are not validated: they will be gone once the record is saved. `attached` still fails when every attachment is marked for destruction.
 <br>
@@ -232,7 +242,7 @@ Clients cannot pre-fill this cache to skip the analysis (e.g. through Rails' dir
 
 To force re-analysis of a persisted blob, call `blob.remove_active_storage_validations_metadata!`. That clears `asv_*` keys and, when the blob is already saved, writes the change with `save!` (the blob callbacks run) so `reload` does not restore them. Non-`asv_*` custom metadata is kept.
 
-To clear the cache of many blobs at once (e.g. after an upgrade that teaches an analyzer to read files it could not before), run the rake task or its Ruby equivalent. A cleared blob is analyzed again the next time it is validated: on the next save of its record for a `has_one_attached` (even when only another attribute changes, so a file that breaks a rule, or is missing from the storage service, blocks that save), when a file is added for a `has_many_attached`. The task itself validates nothing. Both skip the blob callbacks, so attached records are not touched:
+To clear the cache of many blobs at once (e.g. after an upgrade that teaches an analyzer to read files it could not before), run the rake task or its Ruby equivalent. A cleared blob is analyzed again the next time it is validated: on the next save of its record, even when only another attribute changes, so a file that breaks a rule, or is missing from the storage service, blocks that save. The task itself validates nothing. Both skip the blob callbacks, so attached records are not touched:
 
 ```sh
 bin/rails active_storage_validations:remove_metadata

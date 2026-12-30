@@ -15,17 +15,27 @@ module ActiveStorageValidations
 
     private
 
-    # Metadata validators only check the files attached since the last save
-    # (#attachables_and_blobs). A has_many_attached without attachment change
-    # has none, and #attached? would run an EXISTS query on every validation
-    # of the record (one per validator), for nothing.
+    # Every file the record will keep is validated, on every validation, like
+    # any Rails validator does: the pending attachment change, or the saved
+    # files when there is none.
     def no_attachments_to_validate?(record, attribute)
-      changes_for(record, attribute).nil? || no_attachments?(record, attribute)
+      preload_saved_files(record, attribute)
+      no_attachments?(record, attribute)
     end
 
-    # Loop through the newly submitted attachables to validate them. Using
-    # attachables is the only way to get the attached file io that is necessary
-    # to perform file analyses.
+    # Loads the saved files of a has_many_attached once for all its validators:
+    # #attached? runs an EXISTS query per validator until they are loaded, and
+    # each attachment queries its own blob.
+    def preload_saved_files(record, attribute)
+      return if record.new_record? || record.attachment_changes.key?(attribute.to_s)
+      return unless many_attached?(record, attribute)
+
+      ActiveRecord::Associations::Preloader.new(records: [ record ], associations: { "#{attribute}_attachments": :blob }).call
+    end
+
+    # Loop through the attachables to validate them. For a file attached since
+    # the last save, the attachable is the only way to get the io that is
+    # necessary to perform file analyses.
     #
     # +validation_options+ (flattened options, authorized ratios, …) are
     # computed once by the caller and passed to every +is_valid?+: Proc
@@ -33,7 +43,7 @@ module ActiveStorageValidations
     #
     # A file that could not be analyzed is analyzed once per validation, not
     # once per validator (ASVAnalyzable#share_failed_analysis).
-    def validate_changed_files_from_metadata(record, attribute, metadata_keys, *validation_options)
+    def validate_files_from_metadata(record, attribute, metadata_keys, *validation_options)
       attachables_and_blobs(record, attribute).each do |attachable, blob|
         errors_count = record.errors.size
         metadata = begin
@@ -51,8 +61,7 @@ module ActiveStorageValidations
     # Retrieve an array-like of attachables and blobs. Unlike its name suggests,
     # getting attachables from attachment_changes is not getting the changed
     # attachables but all attachables from the `has_many_attached` relation.
-    # For the `has_one_attached` relation, it only yields the new attachable,
-    # but if we are validating previously attached file, we need to use the blob
+    # Without attachment change, the saved files are validated from their blob.
     # See #attach at: https://github.com/rails/rails/blob/main/activestorage/lib/active_storage/attached/many.rb
     #
     # Some file could be passed several times, we just need to perform the
@@ -73,11 +82,13 @@ module ActiveStorageValidations
     end
 
     def changed_attachables_and_blobs(changes)
-      if changes.is_a?(ActiveStorage::Attached::Changes::CreateMany)
+      case changes
+      when ActiveStorage::Attached::Changes::CreateMany
         attachables = changes.attachables.map { |attachable| pending_upload_attachable(changes, attachable) }
         attachables.zip(changes.blobs).uniq { |attachable, blob| attachable_blob_key(attachable, blob) }
-      else
-        [ [ changes.is_a?(ActiveStorage::Attached::Changes::CreateOne) ? changes.attachable : changes.blob, changes.blob ] ]
+      when ActiveStorage::Attached::Changes::CreateOne then [ [ changes.attachable, changes.blob ] ]
+      when ActiveStorage::Attached::Many then changes.filter_map(&:blob).uniq(&:id).map { |blob| [ blob, blob ] }
+      else [ [ changes.blob, changes.blob ] ]
       end
     end
 
@@ -104,11 +115,11 @@ module ActiveStorageValidations
     end
 
     def changes_for(record, attribute)
-      if record.public_send(attribute).is_a?(ActiveStorage::Attached::One)
-        record.attachment_changes[attribute.to_s].presence || record.public_send(attribute)
-      else
-        record.attachment_changes[attribute.to_s]
-      end
+      record.attachment_changes[attribute.to_s].presence || record.public_send(attribute)
+    end
+
+    def many_attached?(record, attribute)
+      record.public_send(attribute).is_a?(ActiveStorage::Attached::Many)
     end
 
     def full_attachable_content_type(attachable)

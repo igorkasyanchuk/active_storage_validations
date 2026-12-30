@@ -29,7 +29,7 @@ module ActiveStorageValidations
     def validate_each(record, attribute, _value)
       return if no_attachments_to_validate?(record, attribute)
 
-      validate_changed_files_from_metadata(record, attribute, METADATA_KEYS, expected_audio(record))
+      validate_files_from_metadata(record, attribute, METADATA_KEYS, expected_audio(record))
     end
 
     private
