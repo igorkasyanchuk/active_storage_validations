@@ -70,6 +70,7 @@
       - With ImageMagick, filenames containing `%` are analyzed (`summer%20dress.png` was read as another file name and failed with `media_metadata_missing`), and a failed analysis reports its `duration` in `analyze.active_storage_validations`
       - `spoofing_protection` sniffs a symlinked `File` / `Pathname` by its target. Linux libmagic reported `inode/symlink`, so the file failed with `content_type_spoofed`
       - Calling `attach` twice before saving (`has_many_attached`, Rails 7.1+) no longer reports `attachment_missing` for the files of the first call: Rails hands them back as blobs not uploaded yet, so they are analyzed from the attached file
+      - The first validation of a saved file the gem never analyzed no longer touches its record: `valid?` changed `updated_at`, and saving a record with a `lock_version` raised `ActiveRecord::StaleObjectError`
       - A validation in a reading role (`connected_to(role: :reading)`, automatic role switching on GET requests) no longer raises `ActiveRecord::ReadOnlyError` while caching an analysis: the result is kept in memory for that validation
       - A blob whose custom metadata is not a Hash (Rails' direct upload endpoint accepts `metadata: { custom: "x" }`) no longer raises `NoMethodError` from `valid?`, a 500 on upload
       - ♻️ A video whose display aspect ratio has a zero side (`16:0`) is measured with its encoded height. It was measured 0 pixels high and failed `dimension` / `aspect_ratio` with `media_metadata_missing`

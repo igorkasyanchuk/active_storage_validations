@@ -143,8 +143,12 @@ module ActiveStorageValidations
     # In a reading role (automatic role switching on GET requests,
     # +connected_to(role: :reading)+) the blob cannot be written: keep the
     # analysis in memory for this validation instead of raising from +valid?+.
+    #
+    # Active Storage touches the records of an updated blob. The record being
+    # validated must not be: with a +lock_version+, its own save would then
+    # raise ActiveRecord::StaleObjectError.
     def persist_asv_metadata(blob)
-      blob.save! if blob.persisted?
+      ActiveStorage::Attachment.no_touching { blob.save! } if blob.persisted?
     rescue ActiveRecord::ReadOnlyError, ActiveRecord::ReadOnlyRecord
       nil
     end
