@@ -34,7 +34,7 @@
       - `#except_on(:create)` matches: probes run in a context the validator does not skip (they used to validate in `:create`, so the validator never ran and every probe passed)
   - **MISC**
     - Internals (only relevant if you monkey-patch the gem, see [upgrade guide](docs/upgrade_to_5.md#internal-api-removals))
-      - Remove dead attachable helpers (`attachable_content_type_rails_like`, `attachable_io`, `rewind_attachable_io`, `supports_pathname_attachment?`, `attachable_media_type`) and the adapter `read` / `rewind`: `ASVAttachableAdapter` handlers only expose `content_type`, `filename` and `with_media_path`
+      - Remove dead attachable helpers (`attachable_content_type_rails_like`, `attachable_content_type`, `attachable_io`, `rewind_attachable_io`, `supports_pathname_attachment?`, `attachable_media_type`) and the adapter `read` / `rewind`: `ASVAttachableAdapter` handlers only expose `content_type`, `filename` and `with_media_path`
       - `ASVOptionable#flatten_options` keeps only the validator check options instead of replacing every other option with `{}`
     - Tests & tooling
       - Run the Magika CLI once for the whole spoofing real-upload matrix (`magika_batch`) instead of once per example: the suite went from 8 minutes to under 1

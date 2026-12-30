@@ -37,10 +37,6 @@ module ActiveStorageValidations
         @subject.public_send(@attribute_name).is_a?(ActiveStorage::Attached::Many)
       end
 
-      def file_attached?
-        @subject.public_send(@attribute_name).attached?
-      end
-
       # Probe attachments are built on in-memory IOs: nothing to close or
       # unlink, and analyzers that need a path copy the IO to their own
       # tempfile (ASVAttachableAdapter::HashIo#with_media_path).

@@ -136,7 +136,7 @@ module ActiveStorageValidations
       errors_options[:max] = format_bound_value(max(flat_options))
     end
 
-    def format_bound_value
+    def format_bound_value(value)
       raise NotImplementedError
     end
 

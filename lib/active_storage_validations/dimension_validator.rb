@@ -184,8 +184,7 @@ module ActiveStorageValidations
     # Endless / beginless ranges (`100..`, `..800`) raise RangeError from
     # Range#min / #max. Procs are evaluated per record and cannot be checked here.
     def ensure_range_has_both_bounds!(value, message)
-      return if value.is_a?(Proc)
-      return if value.is_a?(Range) && !value.begin.nil? && !value.end.nil?
+      return if value.is_a?(Proc) || (value.begin && value.end)
 
       raise ArgumentError, message
     end
@@ -213,108 +212,57 @@ module ActiveStorageValidations
     # { min: { width:, height: } } options: one error per violated bound,
     # reported on both dimensions (:width / :height) at once.
     def validate_min_max(record, attribute, metadata, flat_options, errors_options)
-      %i[min max].map { |bound| validate_bound(bound, record, attribute, metadata, flat_options, errors_options) }.all?
-    end
-
-    def validate_bound(bound, record, attribute, metadata, flat_options, errors_options)
-      return true unless invalid_bound?(bound, flat_options, metadata)
-
-      add_error(record, attribute, :"dimension_#{bound}_not_included_in",
-        **errors_options, width: flat_options[:width][bound], height: flat_options[:height][bound])
-      false
-    end
-
-    def invalid_bound?(bound, flat_options, metadata)
-      return false unless bound_present?(flat_options, bound)
-
-      %i[width height].any? { |dimension| invalid_dimension_bound?(bound, dimension, flat_options, metadata) }
-    end
-
-    # { width: { min:, max: } } options: the error names the dimension and
-    # carries the violated bound as :length.
-    def validate_dimension_min_max(record, attribute, dimension, metadata, flat_options, errors_options)
       %i[min max].each do |bound|
-        validate_dimension_bound(bound, record, attribute, dimension, metadata, flat_options, errors_options)
+        next unless bound_present?(flat_options, bound)
+        next if %i[width height].none? { |dimension| invalid_dimension_bound?(bound, metadata[dimension], flat_options[dimension]) }
+
+        add_error(record, attribute, :"dimension_#{bound}_not_included_in",
+          **errors_options, width: flat_options[:width][bound], height: flat_options[:height][bound])
       end
-    end
-
-    def validate_dimension_bound(bound, record, attribute, dimension, metadata, flat_options, errors_options)
-      return true unless invalid_dimension_bound?(bound, dimension, flat_options, metadata)
-
-      error_type = bound == :min ? :not_greater_than_or_equal_to : :not_less_than_or_equal_to
-      add_error(record, attribute, :"dimension_#{dimension}_#{error_type}", **errors_options, length: flat_options[dimension][bound])
-      false
-    end
-
-    def invalid_dimension_bound?(bound, dimension, flat_options, metadata)
-      limit = dimension_limit(flat_options, dimension, bound)
-      return false if limit.nil?
-
-      bound == :min ? metadata[dimension] < limit : metadata[dimension] > limit
-    end
-
-    # Integer 0 is a real bound (`width: { max: 0 }`). Truthiness would skip it.
-    def dimension_limit(flat_options, dimension, bound)
-      limits = flat_options[dimension]
-      return unless limits.is_a?(Hash) && bound_present?(limits, bound)
-
-      limits[bound]
     end
 
     def validate_width_height(record, attribute, metadata, flat_options, errors_options)
       %i[width height].each do |dimension|
         next unless bound_present?(flat_options, dimension)
 
-        if flat_options[dimension].is_a?(Hash)
-          validate_range(record, attribute, dimension, metadata, flat_options, errors_options)
+        option = flat_options[dimension]
+        if !option.is_a?(Hash)
+          validate_exact(record, attribute, dimension, metadata[dimension], option, errors_options)
+        elsif bound_present?(option, :in)
+          validate_in(record, attribute, dimension, metadata[dimension], option, errors_options)
         else
-          validate_exact(record, attribute, dimension, metadata, flat_options, errors_options)
+          validate_dimension_min_max(record, attribute, dimension, metadata[dimension], option, errors_options)
         end
       end
     end
 
-    def validate_range(record, attribute, dimension, metadata, flat_options, errors_options)
-      if in_option_used?(flat_options, dimension)
-        return false unless validate_in(record, attribute, dimension, metadata, flat_options, errors_options)
-      else
-        return false unless validate_dimension_min_max(record, attribute, dimension, metadata, flat_options, errors_options)
-      end
+    def validate_exact(record, attribute, dimension, value, expected, errors_options)
+      return if value == expected
 
-      true
+      add_error(record, attribute, :"dimension_#{dimension}_not_equal_to", **errors_options, length: expected)
     end
 
-    def validate_in(record, attribute, dimension, metadata, flat_options, errors_options)
-      if outside_range?(metadata[dimension], flat_options[dimension])
-        add_range_error(record, attribute, dimension, flat_options, errors_options)
-        false
-      else
-        true
-      end
+    def validate_in(record, attribute, dimension, value, bounds, errors_options)
+      return if bounds[:in].include?(value)
+
+      add_error(record, attribute, :"dimension_#{dimension}_not_included_in", **errors_options, min: bounds[:min], max: bounds[:max])
     end
 
-    def in_option_used?(flat_options, dimension)
-      bound_present?(flat_options[dimension], :in)
-    end
+    # { width: { min:, max: } } options: the error names the dimension and
+    # carries the violated bound as :length.
+    def validate_dimension_min_max(record, attribute, dimension, value, bounds, errors_options)
+      { min: :not_greater_than_or_equal_to, max: :not_less_than_or_equal_to }.each do |bound, error_type|
+        next unless invalid_dimension_bound?(bound, value, bounds)
 
-    def outside_range?(value, options)
-      if bound_present?(options, :in)
-        !options[:in].include?(value)
-      else
-        min_exceeded?(value, options) || max_exceeded?(value, options)
+        add_error(record, attribute, :"dimension_#{dimension}_#{error_type}", **errors_options, length: bounds[bound])
       end
     end
 
-    def min_exceeded?(value, options)
-      bound_present?(options, :min) && value < options[:min]
-    end
+    # Integer 0 is a real bound (`width: { max: 0 }`). Truthiness would skip it.
+    def invalid_dimension_bound?(bound, value, bounds)
+      return false unless bound_present?(bounds, bound)
 
-    def max_exceeded?(value, options)
-      bound_present?(options, :max) && value > options[:max]
-    end
-
-    def add_range_error(record, attribute, dimension, flat_options, errors_options)
-      add_error(record, attribute, :"dimension_#{dimension}_not_included_in",
-        **errors_options, min: flat_options[dimension][:min], max: flat_options[dimension][:max])
+      bound == :min ? value < bounds[:min] : value > bounds[:max]
     end
 
     # `%{width}` / `%{height}` / `%{min}` / `%{max}` are also the values of
@@ -322,15 +270,6 @@ module ActiveStorageValidations
     # value an error does not carry.
     def raw_option_placeholders
       CONFIGURATION_OPTIONS
-    end
-
-    def validate_exact(record, attribute, dimension, metadata, flat_options, errors_options)
-      if metadata[dimension] != flat_options[dimension]
-        add_error(record, attribute, :"dimension_#{dimension}_not_equal_to", **errors_options, length: flat_options[dimension])
-        false
-      else
-        true
-      end
     end
 
     def process_options(record)

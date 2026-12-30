@@ -33,7 +33,6 @@ module ActiveStorageValidations
     ].freeze
     METADATA_KEYS = %i[width height].freeze
     RATIO_PRECISION = 3
-    PRECISION = RATIO_PRECISION # 4.1 name, kept for compatibility
 
     def check_validity!
       ensure_at_least_one_validator_option
@@ -124,10 +123,7 @@ module ActiveStorageValidations
     end
 
     def valid_a_series_aspect_ratio?(aspect_ratio, metadata)
-      width = metadata[:width].to_i
-      height = metadata[:height].to_i
-      return false unless width.positive? && height.positive?
-
+      width, height = metadata.values_at(:width, :height)
       portrait = matching_ratio?(width, height, 1, Math.sqrt(2))
       landscape = matching_ratio?(width, height, Math.sqrt(2), 1)
       case aspect_ratio
@@ -138,12 +134,7 @@ module ActiveStorageValidations
     end
 
     def valid_regex_aspect_ratio?(aspect_ratio, metadata)
-      x, y = ratio_components(aspect_ratio)
-      width = metadata[:width].to_i
-      height = metadata[:height].to_i
-      return false unless x.positive? && y.positive? && width.positive? && height.positive?
-
-      matching_ratio?(width, height, x, y)
+      matching_ratio?(*metadata.values_at(:width, :height), *ratio_components(aspect_ratio))
     end
 
     def ratio_components(aspect_ratio)

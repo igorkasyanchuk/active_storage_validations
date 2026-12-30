@@ -442,7 +442,8 @@ Only relevant if you monkey-patch the gem:
 
 - `ASVAttachableAdapter.wrap` no longer takes `file_supported:`, and `ASVAttachable#supports_file_attachment?` is removed: every supported Rails attaches `File` and `Pathname` objects
 - `ASVAttachableAdapter` handlers expose only `content_type`, `filename` and `with_media_path(tempfile, max_bytes: nil)`; `read` / `rewind` are gone
-- `ASVAttachable#attachable_io`, `#rewind_attachable_io`, `#attachable_content_type_rails_like`, `#supports_pathname_attachment?` and `#attachable_media_type` are removed. `ASVAnalyzable#metadata_analyzer_for` / `#generate_metadata_for` take the blob as an optional last argument
+- `ASVAttachable#attachable_io`, `#rewind_attachable_io`, `#attachable_content_type_rails_like`, `#attachable_content_type`, `#supports_pathname_attachment?` and `#attachable_media_type` are removed. `ASVAnalyzable#metadata_analyzer_for` / `#generate_metadata_for` take the blob as an optional last argument
+- `AspectRatioValidator::PRECISION` is removed (use `RATIO_PRECISION`)
 - `ASVOptionable#flatten_options` returns only the validator check options
 - Matchers build their probe attachments on `StringIO`s; `Matchers::ASVAttachable#dummy_blob` is removed
 
