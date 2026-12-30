@@ -29,6 +29,7 @@ Go through this table. If no row matches, you are done.
 | Uses `spoofing_protection: true` (or `:file`) on a system whose `file` is older than 5.26 (CentOS 7, Amazon Linux 2; check `file --version`) | Upgrade `file`, point `ActiveStorage.paths[:file]` at a newer one, or use `:magika` | [`file` 5.26+](#file-526-for-spoofing_protection) |
 | Uses `content_type` `spoofing_protection` | Nothing, unless real uploads start failing as `content_type_spoofed` | [Sibling types rejected](#spoofing_protection-rejects-sibling-types) |
 | Matches on `:content_type_spoofed`, or overrides that locale key | Also handle `:content_type_analysis_failed` | [`content_type_analysis_failed`](#content_type_analysis_failed-error) |
+| Has specs or code expecting the errors of `dimension`, `duration`, … on a file that `size`, `limit`, `total_size` or `content_type` also refuses | Expect the cheap error only, or set `short_circuit` to `false` | [A refused file is no longer read](#a-refused-file-is-no-longer-read) |
 | Has specs asserting the English wording of `duration` errors in a non-English locale | Update the expected strings | [Localized duration values](#localized-duration-values) |
 | Uses `duration: { equal_to: … }` on real uploads, or asserts `duration` error strings | Use a `between:` range; expect millisecond values ("5.029 seconds") | [Millisecond durations](#duration-is-compared-to-the-millisecond) |
 | Has matcher specs on an attribute without that validator, relying on a matcher's side effects on the subject, or asserting a matcher description / failure message | Fix the spec | [Matchers](#matchers-require-a-validator-and-leave-the-subject-unchanged) |
@@ -121,6 +122,33 @@ An empty report means nothing changes for you. Otherwise each line names an attr
 
 ```ruby
 validates :photos, content_type: :png, if: -> { attachment_changes.key?("photos") }
+```
+
+### A refused file is no longer read
+
+**Who is affected?** Specs, or code, expecting several errors on one file: a cheap one (`limit`, `size`, `total_size`, `content_type`) and one that needs to read the file (`dimension`, `aspect_ratio`, `duration`, `with_audio`, `pages`, `processable_file`, `spoofing_protection`).
+
+**What changed.** The cheap validators run first, whatever the order they are declared in, and a file they refuse is not downloaded nor analyzed. The same records are valid or invalid, but a refused file shows fewer errors, and the cheap ones come first:
+
+```ruby
+validates :avatar, dimension: { width: { max: 2000 } }, content_type: :png
+
+# A PDF as avatar
+# 4.x: "Avatar is not a valid media file", "Avatar has an invalid content type…"
+# 5.x: "Avatar has an invalid content type…"
+```
+
+Three rare setups are worth a look:
+
+- A `validate` method declared **between** the gem's validators of an attribute that reads their errors: the costly ones may now run after it. Declare it last
+- A costly validator with `strict: true`: when a cheap one refuses the file, the record gets its error instead of the exception
+- Code that deletes the error of a cheap validator during the validation, to accept the file anyway: the other rules were not checked on that file. Put the exception in the `if:` of the validator instead
+
+**How to fix.** Update the expected errors, or keep every validator running:
+
+```ruby
+# config/initializers/active_storage_validations.rb
+ActiveStorageValidations.short_circuit = false
 ```
 
 ### Validator options are no longer forwarded to `errors.add`

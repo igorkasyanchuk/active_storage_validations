@@ -143,6 +143,9 @@ ActiveStorageValidations.configure do |config|
   # Max time for external analyzer commands: ffprobe, pdfinfo, file, magika, ImageMagick identify, libvips
   # (default: 10.seconds; set to nil to disable)
   # config.command_timeout = 10.seconds
+
+  # Do not read a file already refused by its size, number or content type (default: true)
+  # config.short_circuit = false
 end
 
 # Optional: monitor analyzer timeouts
@@ -230,6 +233,30 @@ Static options are checked when the model class loads; a proc's result is only k
 A proc is called once per validation, however many files are attached, so a proc that runs a query does not make one query per file.
 
 `timeout`, `precision` and `spoofing_protection` take static values only: they set how files are analyzed, not what is accepted.
+
+**A refused file is not analyzed**<br>
+Reading a file is expensive: it is downloaded when it comes from a direct upload, then opened by libvips, ffmpeg… So a file refused by a cheap rule is not read at all:
+
+1. `limit`, `size`, `total_size` and `content_type` run first, they only need the database
+2. then `content_type` with `spoofing_protection`, which reads the first bytes of the file
+3. then `dimension`, `aspect_ratio`, `duration`, `with_audio`, `pages` and `processable_file`, which read the file
+
+```ruby
+class User < ApplicationRecord
+  has_one_attached :avatar
+
+  # A 2 GB file gets the size error only, and is never downloaded
+  validates :avatar, dimension: { width: { max: 2000 } }, size: { less_than: 2.megabytes }
+end
+```
+
+The order you declare them in does not matter, and `if:`, `unless:`, `on:`, `except_on:`… work as usual: a file is skipped only when a cheaper validator has really added an error on it. With several files, only the refused ones are skipped (all of them for `limit` and `total_size`).
+
+Two cases keep the declared order: a validator declared with `prepend: true` stays before those without it, and so do validators added to a class after its subclasses are loaded. The verdict is the same, the file may just be read for nothing.
+
+To run every validator on every file and get all the errors at once, set `config.short_circuit = false` in the [initializer](#configuration).
+<br>
+<br>
 
 **Performance optimization**<br>
 Some validators rely on an expensive operation (metadata analysis and content type analysis). To mitigate the performance cost, the gem leverages the `ActiveStorage::Blob.metadata` method to store retrieved metadata. Therefore, once the file has been analyzed by our gem, the expensive analysis operation will not be triggered again for new validations.

@@ -12,14 +12,16 @@ RSpec.describe "Validating the files of a saved record" do
 
       let(:files) { kind == :one ? image_150x150_file : [ image_150x150_file ] }
       let(:condition) { -> { title == "Published" } }
+      let(:content_type) { :png }
       let(:klass) do
         condition = self.condition
+        content_type = self.content_type
         stub_const("SavedFilesCheck", Class.new(ApplicationRecord) do
           self.table_name = "projects"
           def self.name = "SavedFilesCheck"
 
           public_send(:"has_#{kind}_attached", :files)
-          validates :files, dimension: { width: 500 }, content_type: :jpg, if: condition
+          validates :files, dimension: { width: 500 }, content_type: content_type, if: condition
         end)
       end
 
@@ -31,7 +33,17 @@ RSpec.describe "Validating the files of a saved record" do
         it "validates the saved files" do
           record.valid?
 
-          expect(record.errors.map(&:type)).to eq(%i[dimension_width_not_equal_to content_type_invalid])
+          expect(record.errors.map(&:type)).to eq([ :dimension_width_not_equal_to ])
+        end
+
+        context "with another content type" do
+          let(:content_type) { :jpg }
+
+          it "validates the saved files" do
+            record.valid?
+
+            expect(record.errors.map(&:type)).to eq([ :content_type_invalid ])
+          end
         end
 
         context "when only changed files are validated (README)" do

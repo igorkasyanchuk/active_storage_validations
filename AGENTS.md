@@ -7,7 +7,7 @@ It is a **gem**, not a Rails application. Specs boot a Combustion dummy app unde
 ## Architecture Overview
 
 ```
-lib/active_storage_validations.rb          # Entry point + infer_file_field_accept / command_timeout config
+lib/active_storage_validations.rb          # Entry point + infer_file_field_accept / command_timeout / short_circuit config
 lib/active_storage_validations/
   *_validator.rb                           # Validators (ActiveModel::EachValidator)
   base_comparison_validator.rb             # Shared comparison options (<, <=, >, >=, between, equal_to)
@@ -32,7 +32,7 @@ docs/upgrade_to_*.md                       # Upgrade guides
 
 - `Engine` registers the gem so `config/locales/*.yml` is on the I18n load path
 - `Railtie` holds the initializers:
-  - Includes `ActiveStorageValidations` into Active Record (so `validates :avatar, attached: true` resolves `AttachedValidator`)
+  - Includes `ActiveStorageValidations` into Active Record (so `validates :avatar, attached: true` resolves `AttachedValidator`), and extends it with `ASVShortCircuitable::ValidationOrder`
   - Prepends `FormBuilder` onto `ActionView::Helpers::FormBuilder`
   - Includes `ASVBlobMetadatable` on `ActiveStorage::Blob`
 
@@ -46,6 +46,7 @@ docs/upgrade_to_*.md                       # Upgrade guides
 | `ASVCommandable` | Timed external commands with process-group kill (`command_timeout`) |
 | `ASVErrorable` | `add_error` with `validator_type`, `filename`, resolved bounds; check / configuration options are not forwarded |
 | `ASVOptionable` | Keep the validator check options (`AVAILABLE_CHECKS`) and evaluate their Procs |
+| `ASVShortCircuitable` | Cheap validators first; the costly ones skip the files already refused (`short_circuit`) |
 | `ASVSpoofingProtectable` | `spoofing_protection:` of `content_type`: sniff the file, compare declared and detected types |
 | `ASVSymbolizable` | Map validator class → error symbol (`:content_type`, …) |
 | `ASVLoggable` | `Rails.logger` helper used by analyzers |
@@ -67,6 +68,10 @@ require "active_storage_validations/matchers"
 ### Behavior changes (v5)
 
 Same Ruby support as v4, Rails 7.2+. The saved files of a `has_many_attached` are validated on every save, `errors.add` receives only the documented values (`ASVErrorable`; custom messages interpolating raw options raise), unbounded static `between:` / `dimension` `in:` ranges and non-exact `aspect_ratio` values raise at boot, empty `content_type` / `aspect_ratio` lists fail closed, `with_audio` fails closed on empty analyzer metadata, a failed spoofing analysis adds `content_type_analysis_failed`, invalid comparison / `limit` bounds, `with_audio` `with:` and `timeout:` values raise at boot (Proc results when evaluated), and a comparison Proc returning `nil` sets no bound. Migration steps: `docs/upgrade_to_5.md`. Do not soften these back to the 4.x behavior without a project decision.
+
+### Short-circuit (v5)
+
+`limit`, `size`, `total_size` and `content_type` run before the validators that read the file, which skip a file already refused. On by default, `ActiveStorageValidations.short_circuit = false` turns it off. The design rules are in `validators.mdc` § Short-circuit.
 
 ### FormBuilder `accept` inference (v4)
 

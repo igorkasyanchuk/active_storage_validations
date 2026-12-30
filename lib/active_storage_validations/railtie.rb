@@ -10,6 +10,7 @@ module ActiveStorageValidations
     initializer "active_storage_validations.configure" do
       ActiveSupport.on_load(:active_record) do
         include ActiveStorageValidations
+        extend ActiveStorageValidations::ASVShortCircuitable::ValidationOrder
       end
     end
 

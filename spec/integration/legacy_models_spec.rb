@@ -327,11 +327,7 @@ RSpec.describe "Legacy multi-validator integration" do
       it "rejects the file" do
         expect(only_image).not_to be_valid
         expect(only_image.errors.full_messages).to eq([
-          "Image is not a valid media file",
-          "Image is not a valid media file",
           "Image has an invalid content type (authorized content types are PNG, JPG)",
-          "Proc image is not a valid media file",
-          "Proc image is not a valid media file",
           "Proc image has an invalid content type (authorized content types are PNG, JPG)"
         ])
       end

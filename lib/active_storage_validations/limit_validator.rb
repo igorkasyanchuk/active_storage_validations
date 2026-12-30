@@ -32,8 +32,9 @@ module ActiveStorageValidations
 
       return if files_count_valid?(count, flat_options)
 
-      add_error(record, attribute, error_type(flat_options, count),
+      error = add_error(record, attribute, error_type(flat_options, count),
         **initialize_error_options(options), min: flat_options[:min], max: flat_options[:max], count: count)
+      refuse(error)
     end
 
     private

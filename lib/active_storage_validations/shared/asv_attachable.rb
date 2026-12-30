@@ -45,6 +45,8 @@ module ActiveStorageValidations
     # once per validator (ASVAnalyzable#share_failed_analysis).
     def validate_files_from_metadata(record, attribute, metadata_keys, *validation_options)
       attachables_and_blobs(record, attribute).each do |attachable, blob|
+        next if already_refused?(record, attribute, blob)
+
         errors_count = record.errors.size
         metadata = begin
           metadata_for_validation(record, blob, attachable, metadata_keys)

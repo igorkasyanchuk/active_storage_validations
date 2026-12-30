@@ -43,6 +43,10 @@ module ActiveStorageValidations
     # "image/*", as in the HTML accept attribute: any type of that media type.
     WILDCARD_CONTENT_TYPE = %r{\A[a-z][a-z-]*/\*\z}
 
+    def validation_cost
+      enable_spoofing_protection? ? SNIFFING_COST : COLUMNS_COST
+    end
+
     def check_validity!
       ensure_exactly_one_validator_option
       unless options[:with].is_a?(Proc) || options[:in].is_a?(Proc)
@@ -115,9 +119,11 @@ module ActiveStorageValidations
     # The type must be authorized, and not spoofed against the file io.
     def validate_file(record, attribute, attachable, blob, context)
       if !authorized_content_type?(context)
-        add_error(record, attribute, :content_type_invalid, **file_error_options(attachable, context))
-      elsif enable_spoofing_protection?
+        refuse(add_error(record, attribute, :content_type_invalid, **file_error_options(attachable, context)), blob)
+      elsif enable_spoofing_protection? && !already_refused?(record, attribute, blob)
+        errors_count = record.errors.size
         validate_not_spoofed(record, attribute, attachable, blob, context)
+        refuse(record.errors.objects[errors_count], blob)
       end
     end
 

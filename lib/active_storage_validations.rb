@@ -11,6 +11,13 @@ module ActiveStorageValidations
   # per field with +infer_accept:+.
   mattr_accessor :infer_file_field_accept, instance_accessor: false, default: true
 
+  # When true (default), a file refused by +limit+, +size+, +total_size+ or
+  # +content_type+ is not downloaded and analyzed by the validators that read it
+  # (+dimension+, +duration+, …, and +spoofing_protection+), whatever the order
+  # they are declared in. Set to +false+ to always run them all, and get every
+  # error at once.
+  mattr_accessor :short_circuit, instance_accessor: false, default: true
+
   # Maximum time allowed for external analyzer commands (ffprobe, pdfinfo, file,
   # magika, MiniMagick, libvips). Set to +nil+ to disable. Per-validator +timeout:+
   # overrides this value for the analysis that validator triggers.

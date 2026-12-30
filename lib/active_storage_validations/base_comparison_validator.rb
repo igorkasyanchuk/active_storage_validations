@@ -122,7 +122,7 @@ module ActiveStorageValidations
 
       errors_options = file_error_options(file, flat_options)
       errors_options[self.class::MEASURE] = format_bound_value(value)
-      add_error(record, attribute, :"#{self.class::MEASURE}_not_#{check_option}", **errors_options)
+      refuse(add_error(record, attribute, :"#{self.class::MEASURE}_not_#{check_option}", **errors_options), file.try(:blob))
     end
 
     def within_bound?(value, flat_options)

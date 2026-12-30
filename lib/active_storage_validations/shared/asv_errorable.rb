@@ -1,10 +1,13 @@
 # frozen_string_literal: true
 
 require_relative "../asv_attachable_adapter"
+require_relative "asv_short_circuitable"
 
 module ActiveStorageValidations
   module ASVErrorable
     extend ActiveSupport::Concern
+
+    include ASVShortCircuitable
 
     # Gem configuration options that are never error message data.
     CONFIGURATION_OPTIONS = %i[with in timeout spoofing_protection precision].freeze

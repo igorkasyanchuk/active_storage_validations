@@ -1,6 +1,6 @@
 ---
 description: Pitfalls of the validators, their shared concerns, the error messages, the locales and the form builder
-globs: lib/active_storage_validations/*_validator.rb,lib/active_storage_validations/shared/asv_active_storageable.rb,lib/active_storage_validations/shared/asv_attachable.rb,lib/active_storage_validations/shared/asv_errorable.rb,lib/active_storage_validations/shared/asv_optionable.rb,lib/active_storage_validations/shared/asv_spoofing_protectable.rb,lib/active_storage_validations/shared/asv_symbolizable.rb,lib/active_storage_validations/extensors/asv_marcelable.rb,lib/active_storage_validations/form_builder.rb,config/locales/*.yml
+globs: lib/active_storage_validations/*_validator.rb,lib/active_storage_validations/shared/asv_active_storageable.rb,lib/active_storage_validations/shared/asv_attachable.rb,lib/active_storage_validations/shared/asv_errorable.rb,lib/active_storage_validations/shared/asv_optionable.rb,lib/active_storage_validations/shared/asv_short_circuitable.rb,lib/active_storage_validations/shared/asv_spoofing_protectable.rb,lib/active_storage_validations/shared/asv_symbolizable.rb,lib/active_storage_validations/extensors/asv_marcelable.rb,lib/active_storage_validations/form_builder.rb,config/locales/*.yml
 alwaysApply: false
 ---
 
@@ -19,6 +19,15 @@ Changing a validator almost always means updating its matcher too (`matchers.mdc
 - `timeout:` is checked once for every analyzing validator by `ASVAnalyzable#initialize` (after the validator's own `check_validity!`), and `ActiveStorageValidations.command_timeout=` uses the same `valid_command_timeout?` rule: positive Numeric or `nil`. Procs are rejected: analyzers never see the record
 - `ContentTypeValidator` / `AspectRatioValidator` must fail closed on an empty authorized list: static `[]` raises at boot; a Proc that returns `[]` rejects the file. Do not `return if authorized_*.empty?`
 - Empty analyzer metadata (`{}`) means "no analysis happened" and must fail closed in every metadata validator, `with_audio` included (`media_metadata_missing`), for both `with: true` and `with: false`. Only a memoized blank `audio` key (image / PDF analyzed) means "no audio track"
+
+## Short-circuit
+
+- `ASVShortCircuitable#already_refused?` skips a file only when a cheaper validator **has added** an error on it (`#refuse` marks the error). Never look at the other validators' options to guess whether they apply: a wrong guess accepts an invalid file. The verdict must stay the one of `short_circuit = false`
+- `ValidationOrder` moves a costly validator with Rails' public `skip_callback` + `validate`, with the options it was declared with. Do not edit the callback chain (`__update_callbacks`, `CallbackChain#insert`): private API
+- `ValidationOrder` leaves the order alone when the class has subclasses, and forgets a validator passed to `skip_callback`: declaring those again would bring back a validator, or drop a condition, that the app changed
+- A new validator that reads the file includes `ASVAnalyzable` (its cost follows) and goes through `#validate_files_from_metadata`. One that only reads the blob's columns passes its `add_error` result to `#refuse`, with the blob, or without it when it refuses every file
+- Matchers probe inside `ASVShortCircuitable.suspend`: their probe files are often refused by another validator of the attribute
+- After a change here, run more random models than the suite does: `SHORT_CIRCUIT_MODELS=2000 SHORT_CIRCUIT_SEED=<n> bundle exec rspec spec/validators/integration/short_circuit_spec.rb`
 
 ## Errors and messages
 
