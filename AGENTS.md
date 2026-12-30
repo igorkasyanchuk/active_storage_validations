@@ -46,6 +46,7 @@ docs/upgrade_to_*.md                       # Upgrade guides
 | `ASVCommandable` | Timed external commands with process-group kill (`command_timeout`) |
 | `ASVErrorable` | `add_error` with `validator_type`, `filename`, resolved bounds; check / configuration options are not forwarded |
 | `ASVOptionable` | Keep the validator check options (`AVAILABLE_CHECKS`) and evaluate their Procs |
+| `ASVSpoofingProtectable` | `spoofing_protection:` of `content_type`: sniff the file, compare declared and detected types |
 | `ASVSymbolizable` | Map validator class → error symbol (`:content_type`, …) |
 | `ASVLoggable` | `Rails.logger` helper used by analyzers |
 

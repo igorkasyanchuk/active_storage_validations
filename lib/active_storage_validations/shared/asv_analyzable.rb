@@ -83,13 +83,9 @@ module ActiveStorageValidations
     # attachable with the corresponding analyzer and set the metadata in the
     # blob.
     def metadata_for(blob, attachable, metadata_keys)
-      if content_type_metadata_keys?(metadata_keys)
-        return content_type_metadata_for(blob, attachable)
-      end
-
       return media_metadata(blob) if blob_has_asv_metadata?(blob, metadata_keys)
 
-      new_metadata = generate_metadata_for(attachable, metadata_keys, blob) || {}
+      new_metadata = generate_metadata_for(attachable, blob) || {}
       blob.merge_into_active_storage_validations_metadata(memoize_unavailable_keys(new_metadata, metadata_keys))
       persist_asv_metadata(blob)
 
@@ -125,29 +121,6 @@ module ActiveStorageValidations
       new_metadata.merge(unavailable_keys.index_with(nil))
     end
 
-    def content_type_metadata_keys?(metadata_keys)
-      metadata_keys == ActiveStorageValidations::ContentTypeValidator::METADATA_KEYS
-    end
-
-    # Same cache semantics as +metadata_for+, plus backend matching.
-    # Legacy blobs that only have +asv_content_type+ (no backend key) are treated
-    # as +:file+ — so existing file-backend analyses keep hitting the cache and
-    # are not re-analyzed / rewritten.
-    def content_type_metadata_for(blob, attachable)
-      backend = spoofing_protection_backend
-      cached = blob.active_storage_validations_metadata
-      return cached if content_type_cache_hit?(cached, backend)
-
-      metadata_keys = ActiveStorageValidations::ContentTypeValidator::METADATA_KEYS
-      new_metadata = generate_metadata_for(attachable, metadata_keys)
-      return failed_content_type_metadata(backend) if content_type_analysis_failed?(new_metadata)
-
-      blob.merge_into_active_storage_validations_metadata(new_metadata)
-      persist_asv_metadata(blob)
-
-      blob.active_storage_validations_metadata
-    end
-
     # A bare +valid?+ on a new record must not INSERT an +active_storage_blobs+
     # row (no file on the service, orphaned if the record is never saved).
     # In-memory +asv_*+ on the unsaved blob is persisted by Rails when the
@@ -167,26 +140,6 @@ module ActiveStorageValidations
       nil
     end
 
-    def content_type_analysis_failed?(new_metadata)
-      new_metadata.blank? || new_metadata[:content_type].blank?
-    end
-
-    # Do not return / persist another backend's cached type after a failed sniff
-    # (timeout, unsupported file, invalid Magika JSON, …). Fail closed for this
-    # request; leave blob metadata unchanged so a later attempt can retry.
-    def failed_content_type_metadata(backend)
-      { content_type: nil, content_type_backend: backend.to_s }
-    end
-
-    def content_type_cache_hit?(cached, backend)
-      return false unless cached.present? && cached[:content_type].present?
-
-      # Missing / blank backend => legacy file analysis (pre-Magika support).
-      # Those blobs keep hitting the cache for +:file+ and are not rewritten.
-      stored_backend = (cached[:content_type_backend].presence || "file").to_s
-      stored_backend == backend.to_s
-    end
-
     def blob_has_asv_metadata?(blob, metadata_keys)
       cached = media_metadata(blob)
       return false unless cached.present?
@@ -194,16 +147,12 @@ module ActiveStorageValidations
       metadata_keys.all? { |key| cached.key?(key) }
     end
 
-    def generate_metadata_for(attachable, metadata_keys, blob = nil)
-      if content_type_metadata_keys?(metadata_keys)
-        content_type_analyzer_for(attachable).content_type
-      else
-        metadata_analyzer_for(attachable, blob).metadata
-      end
+    def generate_metadata_for(attachable, blob)
+      metadata_analyzer_for(attachable, blob).metadata
     end
 
     # Compared up to the slash only: React Native apps declare a bare "image".
-    def metadata_analyzer_for(attachable, blob = nil)
+    def metadata_analyzer_for(attachable, blob)
       content_type = analyzable_content_type(attachable, blob)
 
       analyzer = case content_type.to_s.split("/").first
@@ -271,11 +220,6 @@ module ActiveStorageValidations
       else
         DEFAULT_IMAGE_PROCESSOR
       end
-    end
-
-    def content_type_analyzer_for(attachable)
-      analyzer = spoofing_protection_backend == :magika ? Analyzer::ContentTypeAnalyzer::Magika : Analyzer::ContentTypeAnalyzer::File
-      analyzer.new(attachable, **analyzer_timeout_options)
     end
 
     # Passes raw validator +timeout:+ through to analyzers. Kept out of
