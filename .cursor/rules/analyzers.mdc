@@ -1,6 +1,6 @@
 ---
 description: Pitfalls of the analyzers, the external commands, the attachable adapter and the blob metadata cache
-globs: lib/active_storage_validations/analyzer.rb,lib/active_storage_validations/analyzer/**/*.rb,lib/active_storage_validations/asv_attachable_adapter.rb,lib/active_storage_validations/shared/asv_analyzable.rb,lib/active_storage_validations/shared/asv_commandable.rb,lib/active_storage_validations/shared/asv_loggable.rb,lib/active_storage_validations/extensors/asv_blob_metadatable.rb,lib/tasks/*.rake
+globs: lib/active_storage_validations/analyzer.rb,lib/active_storage_validations/analyzer/**/*.rb,lib/active_storage_validations/asv_attachable_adapter.rb,lib/active_storage_validations/asv_tool_check.rb,lib/active_storage_validations/shared/asv_analyzable.rb,lib/active_storage_validations/shared/asv_commandable.rb,lib/active_storage_validations/shared/asv_loggable.rb,lib/active_storage_validations/extensors/asv_blob_metadatable.rb,lib/tasks/*.rake
 alwaysApply: false
 ---
 
@@ -26,6 +26,7 @@ The steps are in `AGENTS.md` § Changing analyzers / metadata. Run the specs wit
 - Analyzers create the tempfile attachables are copied to with `Analyzer#create_media_tempfile`, named with the attachable extension like `ActiveStorage::Blob#open` (ImageMagick decodes ICO / TGA from the extension). Do not go back to a bare `Tempfile.create(binmode: true)`. It yields an `Analyzer::MediaTempfile`, which creates the file on the first `#to_io` only (uploads with a usable path never need it): code that copies into it calls `#to_io` and writes to that `File` (`ASVAttachableAdapter#copy_to_tempfile`), never to the wrapper, and `create_media_tempfile` deletes it when the block returns or raises
 - `ASVCommandable#run_command` reaps the child in a background waiter thread and, in `ensure`, KILLs the process group while that waiter is alive: an exception raised into the caller (`Rack::Timeout`, job shutdown) must not leave the command running or a zombie
 - `ASVCommandable` must keep the `windows?` branch: `Process.spawn(pgroup: true)` and `Process.kill(sig, -pid)` raise on Windows (use `new_pgroup: true` and a direct `KILL`). The spec simulates it by stubbing `windows?`
+- `ASVToolCheck` (`active_storage_validations:check`) copies two choices made elsewhere: `VALIDATOR_MEDIA` (what each metadata validator measures) and `#medium_of` (`ASVAnalyzable#metadata_analyzer_for`). A new metadata validator, analyzer or command must be added there, or the check says OK for a missing tool
 
 ## Content type sniffers
 

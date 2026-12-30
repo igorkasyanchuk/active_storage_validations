@@ -11,6 +11,7 @@ lib/active_storage_validations.rb          # Entry point + infer_file_field_acce
 lib/active_storage_validations/
   *_validator.rb                           # Validators (ActiveModel::EachValidator)
   base_comparison_validator.rb             # Shared comparison options (<, <=, >, >=, between, equal_to)
+  asv_tool_check.rb                        # Tools the app's validators need (rake active_storage_validations:check)
   asv_attachable_adapter.rb                # Per-type wrappers for Blob / UploadedFile / Hash / File / Pathname / signed id
   shared/asv_*.rb                          # Shared concerns used by validators
   analyzer/                                # Media metadata extractors (image/video/audio/pdf)
@@ -269,7 +270,7 @@ Each layer's pitfalls are in its own rule. Read the matching file before editing
 | Path | Rule |
 |------|------|
 | Validators, `shared/asv_{active_storageable,attachable,errorable,optionable,symbolizable}.rb`, `extensors/asv_marcelable.rb`, `form_builder.rb`, `config/locales/` | [`validators.mdc`](.cursor/rules/validators.mdc) |
-| `analyzer.rb`, `analyzer/`, `asv_attachable_adapter.rb`, `shared/asv_{analyzable,commandable,loggable}.rb`, `extensors/asv_blob_metadatable.rb`, `lib/tasks/` | [`analyzers.mdc`](.cursor/rules/analyzers.mdc) |
+| `analyzer.rb`, `analyzer/`, `asv_attachable_adapter.rb`, `asv_tool_check.rb`, `shared/asv_{analyzable,commandable,loggable}.rb`, `extensors/asv_blob_metadatable.rb`, `lib/tasks/` | [`analyzers.mdc`](.cursor/rules/analyzers.mdc) |
 | `matchers.rb`, `matchers/` | [`matchers.mdc`](.cursor/rules/matchers.mdc) |
 | `spec/` | [`spec.mdc`](.cursor/rules/spec.mdc) and the `spec-*.mdc` of the area |
 

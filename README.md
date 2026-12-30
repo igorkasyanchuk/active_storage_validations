@@ -24,6 +24,7 @@ This gem is doing it right for you! Just use `validates :avatar, attached: true,
   - [Using video and audio metadata validators](#using-video-and-audio-metadata-validators)
   - [Using pdf metadata validators](#using-pdf-metadata-validators)
   - [Using content type spoofing protection validator option](#using-content-type-spoofing-protection-validator-option)
+  - [Checking the tools are installed](#checking-the-tools-are-installed)
   - [Configuration](#configuration)
 - [Validators](#validators)
   - [Attached](#attached)
@@ -95,7 +96,39 @@ To use the `spoofing_protection` option with the `content_type` validator:
 
 Both backends are optional system tools (not Ruby gems). Prefer `:magika` when you can install the CLI — it is generally more accurate than `file`, especially on textual / ambiguous formats. Be sure to install Magika in CI / production if you enable `:magika`.
 
-If you want some inspiration about how to add `imagemagick`, `libvips`, `ffmpeg`, `poppler` or `magika` to your docker image, you can check how we do it for the gem CI (https://github.com/igorkasyanchuk/active_storage_validations/blob/master/.github/workflows/main.yml)
+### Checking the tools are installed
+
+When a tool is missing, the gem cannot analyze the files that need it: valid files are rejected with "is not a valid media file", and `spoofing_protection` raises. Install the tools in every environment that validates files (web and job servers, CI, development):
+
+| Tool | Needed by | Debian / Ubuntu | macOS |
+|---|---|---|---|
+| libvips, with the `ruby-vips` gem | `dimension`, `aspect_ratio`, `processable_file` on images | `libvips` | `vips` |
+| ImageMagick, with the `mini_magick` gem | the same, with `variant_processor = :mini_magick` | `imagemagick` | `imagemagick` |
+| `ffprobe` | `duration`, `with_audio`, and `dimension`, `aspect_ratio`, `processable_file` on videos (and audio files for the last one) | `ffmpeg` | `ffmpeg` |
+| `pdfinfo` | `pages`, and `dimension`, `aspect_ratio`, `processable_file` on PDFs | `poppler-utils` | `poppler` |
+| `file` | `spoofing_protection: true` / `:file` | `file` | preinstalled |
+| `magika` | `spoofing_protection: :magika` | [install guide](https://securityresearch.google/magika/getting-started/installation/) | `magika` |
+
+```dockerfile
+# In the Dockerfile stage that runs the app. Keep only the packages your validators need.
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y libvips ffmpeg poppler-utils file && \
+    rm -rf /var/lib/apt/lists/*
+```
+
+Then check them with the rake task. It reads the validators of your models, runs the tools they need, and exits with an error when one is missing, so it can fail a CI job or a Docker build:
+
+```sh
+$ bin/rails active_storage_validations:check
+OK       vips: User#avatar
+MISSING  pdfinfo: Contract#document
+         pdfinfo cannot run: No such file or directory - pdfinfo
+         Install: apt-get install poppler-utils / brew install poppler
+```
+
+The `content_type` rules tell the task which files an attachment accepts: `dimension` next to `content_type: :png` only needs the image library. Without such a rule (or with a Proc or a conditional one), a missing tool that only some types of file need is a `WARNING`, and does not make the task fail.
+
+In a Docker build, run it like `assets:precompile`, without the real credentials: `RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails active_storage_validations:check` (Rails 7.1+). Our [CI workflow](https://github.com/igorkasyanchuk/active_storage_validations/blob/master/.github/workflows/main.yml) shows how to install ImageMagick 7 and Magika from their releases.
 
 ### Configuration
 
@@ -199,7 +232,7 @@ Clients cannot pre-fill this cache to skip the analysis (e.g. through Rails' dir
 
 To force re-analysis of a persisted blob, call `blob.remove_active_storage_validations_metadata!`. That clears `asv_*` keys and, when the blob is already saved, writes the change with `save!` (the blob callbacks run) so `reload` does not restore them. Non-`asv_*` custom metadata is kept.
 
-To clear the cache of many blobs at once (e.g. after an upgrade that teaches an analyzer to read files it could not before), run the rake task or its Ruby equivalent. A cleared blob is analyzed again the next time it is validated (attached again, or another file added to its `has_many_attached`); existing records are not re-validated. Both skip the blob callbacks, so attached records are not touched:
+To clear the cache of many blobs at once (e.g. after an upgrade that teaches an analyzer to read files it could not before), run the rake task or its Ruby equivalent. A cleared blob is analyzed again the next time it is validated: on the next save of its record for a `has_one_attached` (even when only another attribute changes, so a file that breaks a rule, or is missing from the storage service, blocks that save), when a file is added for a `has_many_attached`. The task itself validates nothing. Both skip the blob callbacks, so attached records are not touched:
 
 ```sh
 bin/rails active_storage_validations:remove_metadata
