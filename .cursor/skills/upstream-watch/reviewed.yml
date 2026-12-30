@@ -7,9 +7,9 @@ image_processing:
   repo: janko/image_processing
   areas: libvips / ImageMagick loading and validity checks, untrusted loaders, option and path injection
   ours: lib/active_storage_validations/analyzer/image_analyzer/, processable_file_validator.rb, asv_attachable_adapter.rb
-  version: "2.3.1"
-  reviewed_on: "2026-12-08"
-  notes: Reviewed up to 47c173f (2.3.1). GHSA-684w-6fx2-mj4m and GHSA-2m7q-3m89-4g8r (#apply allowlist bypass, #source file read) do not apply, the gem never calls image_processing. 2.3.0 makes Vips.valid_image? reject truncated / corrupt images (fail_on: :error + full decode, libvips 8.12+); processable_file still reads the header only under libvips (a truncated PNG passes, ImageMagick rejects it). Verified on libvips 8.18.7, about 40x the header cost on an 18 MP JPEG. Left out of 4.2 (rare, cosmetic, and a 390 KB PNG declaring 400 MP takes 240 ms to decode with libvips): an opt-in processable_file full_decode: true is ready on the local full-decode-option branch (179cb1a, not pushed).
+  version: "2.3.4"
+  reviewed_on: "2026-12-30"
+  notes: Reviewed up to 8708ea3 (HEAD after 2.3.4). 2.3.2-2.3.4 only fix transformations (MiniMagick saver deleting sibling files, Vips::Image source auto-rotate, Vips composite offset; HEAD fits the MiniMagick crop canvas), no advisory, nothing to copy. From the 2.3.1 review, GHSA-684w-6fx2-mj4m and GHSA-2m7q-3m89-4g8r (#apply allowlist bypass, #source file read) do not apply, the gem never calls image_processing. 2.3.0 makes Vips.valid_image? reject truncated / corrupt images (fail_on: :error + full decode, libvips 8.12+); processable_file still reads the header only under libvips (a truncated PNG passes, ImageMagick rejects it). Verified on libvips 8.18.7, about 40x the header cost on an 18 MP JPEG. Left out of 4.2 (rare, cosmetic, and a 390 KB PNG declaring 400 MP takes 240 ms to decode with libvips): an opt-in processable_file full_decode: true is ready on the local full-decode-option branch (179cb1a, not pushed).
 activestorage:
   gem: activestorage
   repo: rails/rails
@@ -40,6 +40,6 @@ mini_magick:
   repo: minimagick/minimagick
   areas: identify argv building, shell / tool execution
   ours: lib/active_storage_validations/analyzer/image_analyzer/image_magick.rb
-  version: "5.4.1"
-  reviewed_on: "2026-12-08"
-  notes: GHSA-5hp9-2p37-89mq (Tool#stack hash keys called with send) does not apply, ImageMagick#identify_command only uses Tool#format and << with a fixed format and the file path, run as an argv without a shell. The dev lockfiles still pin 5.4.0.
+  version: "5.4.2"
+  reviewed_on: "2026-12-30"
+  notes: 5.4.2 only fixes MiniMagick::Image (#format mutating the path string, import_pixels tempfile), which the gem does not use (only Tool), no advisory. From the 5.4.1 review, GHSA-5hp9-2p37-89mq (Tool#stack hash keys called with send) does not apply, ImageMagick#identify_command only uses Tool#format and << with a fixed format and the file path, run as an argv without a shell. The dev lockfiles still pin 5.4.0.
