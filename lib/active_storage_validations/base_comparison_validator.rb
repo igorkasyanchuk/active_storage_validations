@@ -6,6 +6,10 @@ require_relative "shared/asv_optionable"
 require_relative "shared/asv_symbolizable"
 
 module ActiveStorageValidations
+  # Abstract class of the validators comparing a measure of the file (size,
+  # total_size, duration, pages). A concrete validator defines +MEASURE+, which
+  # names both its error types ("file_size_not_less_than") and the measured
+  # value in their messages (`%{file_size}`), and +format_bound_value+.
   class BaseComparisonValidator < ActiveModel::EachValidator # :nodoc:
     include ASVActiveStorageable
     include ASVErrorable
@@ -50,7 +54,7 @@ module ActiveStorageValidations
     end
 
     # Procs escape check_validity!: check what they return the same way. nil
-    # means no bound (like limit's :min / :max), see #is_valid?.
+    # means no bound (like limit's :min / :max), see #within_bound?.
     def set_flat_options(record)
       flat_options = super
       ensure_bound_validity(flat_options, from_proc: true) if options[check_option].is_a?(Proc)
@@ -111,12 +115,20 @@ module ActiveStorageValidations
       raise ArgumentError, "You must pass a Range with both bounds to :between (use :greater_than_or_equal_to or :less_than_or_equal_to for a single bound)"
     end
 
-    def is_valid?(value, flat_options)
+    # Adds the error of the check when +value+ breaks it.
+    def validate_value(record, attribute, file, value, flat_options)
+      return if within_bound?(value, flat_options)
+
+      errors_options = file_error_options(file, flat_options)
+      errors_options[self.class::MEASURE] = format_bound_value(value)
+      add_error(record, attribute, :"#{self.class::MEASURE}_not_#{check_option}", **errors_options)
+    end
+
+    def within_bound?(value, flat_options)
       return false if value < 0
 
       # Integer 0 is a real bound (`equal_to: 0`), only nil (a Proc returning
-      # nil) means no bound. It used to fail every file with a blank bound in
-      # the message, while limit already accepted them.
+      # nil) means no bound.
       bound = flat_options[check_option]
       return true if bound.nil?
 
@@ -130,10 +142,14 @@ module ActiveStorageValidations
       end
     end
 
-    def populate_error_options(errors_options, flat_options)
-      errors_options[:min] = format_bound_value(min(flat_options))
-      errors_options[:exact] = format_bound_value(exact(flat_options))
-      errors_options[:max] = format_bound_value(max(flat_options))
+    # Every error carries the bounds, a file that cannot be measured included:
+    # a custom message may show them (`message: "must be under %{max}"`).
+    def file_error_options(file, flat_options)
+      initialize_error_options(options, file).merge(
+        min: format_bound_value(min(flat_options)),
+        exact: format_bound_value(flat_options[:equal_to]),
+        max: format_bound_value(max(flat_options))
+      )
     end
 
     def format_bound_value(value)
@@ -146,24 +162,12 @@ module ActiveStorageValidations
       flat_options[:between]&.begin || flat_options[:greater_than] || flat_options[:greater_than_or_equal_to]
     end
 
-    def exact(flat_options)
-      flat_options[:equal_to]
-    end
-
     def max(flat_options)
       if (range = flat_options[:between])
-        last_included_range_end(range)
+        last_included_range_end(range, exclusive_range_step)
       else
         flat_options[:less_than] || flat_options[:less_than_or_equal_to]
       end
-    end
-
-    # Exclusive ranges (`1...5`) reject the end bound. Error messages must
-    # advertise the last included value, not the excluded endpoint.
-    def last_included_range_end(range)
-      return range.end unless range.respond_to?(:exclude_end?) && range.exclude_end?
-
-      range.end - exclusive_range_step
     end
 
     # Integer comparisons (bytes, pages) step by 1. Duration overrides this

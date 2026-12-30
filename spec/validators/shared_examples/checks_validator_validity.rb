@@ -87,6 +87,14 @@ RSpec.shared_examples "checks validator validity" do
           expect(validator.send(:min, flat_options)).to eq(1)
           expect(validator.send(:max, flat_options)).to be_nil
         end
+
+        context "when the endless range excludes its end" do
+          let(:range) { ->(_record) { 1... } }
+
+          it "resolves the error bounds without raising" do
+            expect(validator.send(:max, validator.send(:set_flat_options, nil))).to be_nil
+          end
+        end
       end
     end
 

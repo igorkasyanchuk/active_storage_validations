@@ -189,11 +189,10 @@ module ActiveStorageValidations
       raise ArgumentError, message
     end
 
-    def is_valid?(record, attribute, file, metadata, flat_options)
+    def validate_file(record, attribute, file, metadata, flat_options)
+      return add_media_metadata_missing_error(record, attribute, file) unless valid_metadata?(metadata)
+
       errors_options = initialize_error_options(options, file)
-
-      return add_media_metadata_missing_error(record, attribute, file, errors_options) unless valid_metadata?(metadata)
-
       if min_max_validation?(flat_options)
         validate_min_max(record, attribute, metadata, flat_options, errors_options)
       else
@@ -303,14 +302,6 @@ module ActiveStorageValidations
       end
 
       flat_options
-    end
-
-    # Exclusive ranges (`400...600`) reject the end bound. Error messages must
-    # advertise the last included value, not the excluded endpoint.
-    def last_included_range_end(range)
-      return range.end unless range.respond_to?(:exclude_end?) && range.exclude_end?
-
-      range.end - 1
     end
   end
 end

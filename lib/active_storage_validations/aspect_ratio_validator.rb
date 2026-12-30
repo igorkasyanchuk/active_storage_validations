@@ -61,30 +61,24 @@ module ActiveStorageValidations
       aspect_ratios
     end
 
-    def is_valid?(record, attribute, attachable, metadata, aspect_ratios)
-      media_metadata_present?(record, attribute, attachable, metadata, aspect_ratios) &&
-        authorized_aspect_ratio?(record, attribute, attachable, metadata, aspect_ratios)
+    def validate_file(record, attribute, attachable, metadata, aspect_ratios)
+      unless metadata[:width].to_i > 0 && metadata[:height].to_i > 0
+        return add_media_metadata_missing_error(record, attribute, attachable, aspect_ratios)
+      end
+      return if aspect_ratios.any? { |aspect_ratio| matching_aspect_ratio?(aspect_ratio, metadata) }
+
+      add_error(record, attribute, aspect_ratio_error_mapping(aspect_ratios),
+        **file_error_options(attachable, aspect_ratios), width: metadata[:width], height: metadata[:height])
     end
 
-    def authorized_aspect_ratio?(record, attribute, attachable, metadata, aspect_ratios)
-      attachable_aspect_ratio_is_authorized = aspect_ratios.any? do |authorized_aspect_ratio|
-        case authorized_aspect_ratio
-        when :square then valid_square_aspect_ratio?(metadata)
-        when :portrait then valid_portrait_aspect_ratio?(metadata)
-        when :landscape then valid_landscape_aspect_ratio?(metadata)
-        when *A_SERIES_ASPECT_RATIOS then valid_a_series_aspect_ratio?(authorized_aspect_ratio, metadata)
-        when ASPECT_RATIO_REGEX then valid_regex_aspect_ratio?(authorized_aspect_ratio, metadata)
-        end
+    def matching_aspect_ratio?(aspect_ratio, metadata)
+      case aspect_ratio
+      when :square then metadata[:width] == metadata[:height]
+      when :portrait then metadata[:width] < metadata[:height]
+      when :landscape then metadata[:width] > metadata[:height]
+      when *A_SERIES_ASPECT_RATIOS then valid_a_series_aspect_ratio?(aspect_ratio, metadata)
+      when ASPECT_RATIO_REGEX then valid_regex_aspect_ratio?(aspect_ratio, metadata)
       end
-
-      return true if attachable_aspect_ratio_is_authorized
-
-      errors_options = initialize_and_populate_error_options(options, attachable, aspect_ratios)
-      errors_options[:width] = metadata[:width]
-      errors_options[:height] = metadata[:height]
-      error_type = aspect_ratio_error_mapping(aspect_ratios)
-      add_error(record, attribute, error_type, **errors_options)
-      false
     end
 
     def aspect_ratio_error_mapping(aspect_ratios)
@@ -97,29 +91,8 @@ module ActiveStorageValidations
     # A custom message may show the authorized ratios
     # (`message: "must be %{authorized_aspect_ratios}"`) for a file that
     # cannot be analyzed too.
-    def media_metadata_present?(record, attribute, attachable, metadata, aspect_ratios)
-      return true if metadata[:width].to_i > 0 && metadata[:height].to_i > 0
-
-      add_media_metadata_missing_error(record, attribute, attachable, initialize_and_populate_error_options(options, attachable, aspect_ratios))
-      false
-    end
-
-    def initialize_and_populate_error_options(options, attachable, aspect_ratios)
-      errors_options = initialize_error_options(options, attachable)
-      errors_options[:authorized_aspect_ratios] = string_aspect_ratios(aspect_ratios)
-      errors_options
-    end
-
-    def valid_square_aspect_ratio?(metadata)
-      metadata[:width] == metadata[:height]
-    end
-
-    def valid_portrait_aspect_ratio?(metadata)
-      metadata[:width] < metadata[:height]
-    end
-
-    def valid_landscape_aspect_ratio?(metadata)
-      metadata[:width] > metadata[:height]
+    def file_error_options(attachable, aspect_ratios)
+      super.merge(authorized_aspect_ratios: string_aspect_ratios(aspect_ratios))
     end
 
     def valid_a_series_aspect_ratio?(aspect_ratio, metadata)

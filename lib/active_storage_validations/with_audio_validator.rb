@@ -34,13 +34,11 @@ module ActiveStorageValidations
 
     private
 
-    def is_valid?(record, attribute, attachable, metadata, expected_audio)
+    def validate_file(record, attribute, attachable, metadata, expected_audio)
       return add_media_metadata_missing_error(record, attribute, attachable) unless media_analyzed?(metadata)
       return if audio_track?(metadata) == expected_audio
 
-      errors_options = initialize_error_options(options, attachable)
-      error_type = expected_audio ? :audio_missing : :audio_present
-      add_error(record, attribute, error_type, **errors_options)
+      add_error(record, attribute, expected_audio ? :audio_missing : :audio_present, **file_error_options(attachable))
     end
 
     # A Proc escapes check_validity!. Anything but true / false (a nil column,

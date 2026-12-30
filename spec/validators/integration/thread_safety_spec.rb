@@ -21,7 +21,7 @@ RSpec.describe "Thread safety" do
   let(:resume) { Queue.new }
 
   before do
-    allow(validator).to receive(:is_valid?).and_wrap_original do |original, *args|
+    allow(validator).to receive(:validate_file).and_wrap_original do |original, *args|
       if args.first.equal?(record_with_pdf)
         paused << true
         resume.pop

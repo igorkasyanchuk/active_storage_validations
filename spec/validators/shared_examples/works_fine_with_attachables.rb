@@ -432,10 +432,10 @@ RSpec.shared_examples "works fine with attachables" do
     context "when there are no attachments" do
       it { is_expected_to_be_valid }
 
-      context "and is_valid? would raise if called" do
+      context "and validate_file would raise if called" do
         before do
           # rubocop:disable RSpec/AnyInstance -- validator instantiated by Active Model
-          allow_any_instance_of(validator_class).to receive(:is_valid?) { raise "shouldn't be called" }
+          allow_any_instance_of(validator_class).to receive(:validate_file) { raise "shouldn't be called" }
           # rubocop:enable RSpec/AnyInstance
         end
 
@@ -517,7 +517,7 @@ RSpec.shared_examples "works fine with attachables" do
 
       it "only performs the validation once for these files" do
         # rubocop:disable RSpec/AnyInstance -- validator instantiated by Active Model
-        expect_any_instance_of(validator_class).to receive(:is_valid?).once
+        expect_any_instance_of(validator_class).to receive(:validate_file).once
         # rubocop:enable RSpec/AnyInstance
         subject.valid?
       end

@@ -32,6 +32,12 @@ module ActiveStorageValidations
       end
     end
 
+    # Exclusive ranges (`400...600`) reject the end bound: error messages show
+    # the last value they include. A Proc may return an endless range.
+    def last_included_range_end(range, step = 1)
+      range.end && range.exclude_end? ? range.end - step : range.end
+    end
+
     # Integer 0 is a real bound (`max: 0`, `equal_to: 0`). `.present?` / truthiness
     # treat it as absent, so the check would be skipped.
     def bound_present?(flat_options, key)

@@ -27,7 +27,7 @@ module ActiveStorageValidations
       active_storage_validations_options = {
         validator_type: self.class.to_sym,
         custom_message: (options[:message] if options[:message].present?),
-        filename: (get_filename(file) unless self.class.to_sym == :total_size)
+        filename: get_filename(file)
       }.compact
 
       curated_options.merge(active_storage_validations_options)
@@ -42,6 +42,13 @@ module ActiveStorageValidations
     end
 
     private
+
+    # What every error about a file carries. Validators whose messages show more
+    # (bounds, authorized values) override it; +validation_options+ are the
+    # resolved options they need.
+    def file_error_options(attachable, *_validation_options)
+      initialize_error_options(options, attachable)
+    end
 
     # A custom message is shared by every error type of the validator, which
     # do not all carry the same values: `message: "must be under %{max}"` on a

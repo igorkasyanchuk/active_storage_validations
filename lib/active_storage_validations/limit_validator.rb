@@ -32,9 +32,8 @@ module ActiveStorageValidations
 
       return if files_count_valid?(count, flat_options)
 
-      errors_options = initialize_and_populate_error_options(options, flat_options, count)
-      error_type = set_error_type(flat_options, count)
-      add_error(record, attribute, error_type, **errors_options)
+      add_error(record, attribute, error_type(flat_options, count),
+        **initialize_error_options(options), min: flat_options[:min], max: flat_options[:max], count: count)
     end
 
     private
@@ -94,15 +93,7 @@ module ActiveStorageValidations
       options[:min] > options[:max] if options[:min].is_a?(Integer) && options[:max].is_a?(Integer)
     end
 
-    def initialize_and_populate_error_options(options, flat_options, count)
-      errors_options = initialize_error_options(options)
-      errors_options[:min] = flat_options[:min]
-      errors_options[:max] = flat_options[:max]
-      errors_options[:count] = count
-      errors_options
-    end
-
-    def set_error_type(flat_options, count)
+    def error_type(flat_options, count)
       has_min = bound_present?(flat_options, :min)
       has_max = bound_present?(flat_options, :max)
 

@@ -13,6 +13,8 @@ module ActiveStorageValidations
       file_size_not_equal_to
     ].freeze
 
+    MEASURE = :file_size
+
     delegate :number_to_human_size, to: ActiveSupport::NumberHelper
 
     def validate_each(record, attribute, _value)
@@ -21,16 +23,7 @@ module ActiveStorageValidations
       flat_options = set_flat_options(record)
 
       attached_files(record, attribute).each do |file|
-        next if is_valid?(file.blob.byte_size, flat_options)
-
-        errors_options = initialize_error_options(options, file)
-        populate_error_options(errors_options, flat_options)
-        errors_options[:file_size] = format_bound_value(file.blob.byte_size)
-
-        keys = AVAILABLE_CHECKS & flat_options.keys
-        error_type = "file_size_not_#{keys.first}".to_sym
-
-        add_error(record, attribute, error_type, **errors_options)
+        validate_value(record, attribute, file, file.blob.byte_size, flat_options)
       end
     end
 

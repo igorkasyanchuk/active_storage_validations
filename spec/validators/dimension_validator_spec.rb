@@ -495,6 +495,18 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
             end
 
             if value_type == "value"
+              describe "#{dimension}: endless exclusive :in returned by a Proc" do
+                let(:validator) { described_class.new(attributes: [ attribute ], dimension.to_sym => { in: ->(_record) { 800... } }) }
+                let(:attribute) { :"#{dimension}_in_exclusive" }
+
+                it "adds the error instead of raising" do
+                  model.public_send(attribute).attach(image_150x150_file)
+                  validator.validate_each(model, attribute, nil)
+
+                  expect(model.errors.first).to have_attributes(type: :"dimension_#{dimension}_not_included_in", options: a_hash_including(min: 800, max: nil))
+                end
+              end
+
               describe "#{dimension}: exclusive :in (e.g { #{dimension}: { in: 400...600 } })" do
                 # validates :width_in_exclusive, dimension: { width: { in: 400...600 } }
                 # validates :height_in_exclusive, dimension: { height: { in: 400...600 } }

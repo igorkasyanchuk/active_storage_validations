@@ -68,7 +68,7 @@ module ActiveStorageValidations
       authorized_content_types, written_content_types = authorized_content_types_from_options(record)
       attachables_and_blobs(record, attribute).each do |attachable, blob|
         context = Context.new(authorized_content_types, blob.content_type, blob.filename.to_s, written_content_types)
-        is_valid?(record, attribute, attachable, blob, context)
+        validate_file(record, attribute, attachable, blob, context)
       end
     end
 
@@ -123,53 +123,47 @@ module ActiveStorageValidations
       (Marcel::TYPE_EXTS[content_type] || Marcel::TYPE_EXTS[canonical_marcel_content_type(content_type)])&.first
     end
 
-    # Check if the provided content_type is authorized and not spoofed against
-    # the file io.
-    def is_valid?(record, attribute, attachable, blob, context)
-      authorized_content_type?(record, attribute, attachable, context) &&
-        not_spoofing_content_type?(record, attribute, attachable, blob, context)
+    # The type must be authorized, and not spoofed against the file io.
+    def validate_file(record, attribute, attachable, blob, context)
+      if !authorized_content_type?(context)
+        add_error(record, attribute, :content_type_invalid, **file_error_options(attachable, context))
+      elsif enable_spoofing_protection?
+        validate_not_spoofed(record, attribute, attachable, blob, context)
+      end
     end
 
-    def authorized_content_type?(record, attribute, attachable, context)
-      attachable_content_type_is_authorized = context.authorized_content_types.any? do |authorized_content_type|
-        case authorized_content_type
-        when WILDCARD_CONTENT_TYPE
-          marcel_attachable_content_type(context).to_s.start_with?(authorized_content_type.delete_suffix("*"))
-        when String then authorized_content_type == marcel_attachable_content_type(context)
-        when Regexp then authorized_content_type.match?(marcel_attachable_content_type(context).to_s)
+    def authorized_content_type?(context)
+      content_type = marcel_attachable_content_type(context)
+
+      Array(context.written_content_types).include?(content_type) ||
+        context.authorized_content_types.any? do |authorized_content_type|
+          case authorized_content_type
+          when WILDCARD_CONTENT_TYPE then content_type.to_s.start_with?(authorized_content_type.delete_suffix("*"))
+          when String then authorized_content_type == content_type
+          when Regexp then authorized_content_type.match?(content_type.to_s)
+          end
         end
-      end
-      attachable_content_type_is_authorized ||= Array(context.written_content_types).include?(marcel_attachable_content_type(context))
-
-      return true if attachable_content_type_is_authorized
-
-      add_content_type_invalid_error(record, attribute, attachable, context)
     end
 
     def marcel_attachable_content_type(context)
       Marcel::MimeType.for(declared_type: context.content_type, name: context.filename)
     end
 
-    def not_spoofing_content_type?(record, attribute, attachable, blob, context)
-      return true unless enable_spoofing_protection?
-
-      detected_content_type = begin
-        metadata_for(blob, attachable, METADATA_KEYS)&.fetch(:content_type, nil)
-      rescue ActiveStorage::FileNotFoundError
-        add_attachment_missing_error(record, attribute, attachable)
-        return false
-      end
+    def validate_not_spoofed(record, attribute, attachable, blob, context)
+      detected_content_type = metadata_for(blob, attachable, METADATA_KEYS)&.fetch(:content_type, nil)
 
       # A blank detected type means the sniffer produced nothing (command timed
       # out, file the backend cannot read, invalid CLI output). That is not
       # evidence of spoofing, so fail closed with a dedicated error instead.
       if detected_content_type.blank?
-        add_content_type_analysis_failed_error(record, attribute, attachable, context)
+        add_error(record, attribute, :content_type_analysis_failed, **file_error_options(attachable, context))
       elsif content_type_mismatch?(marcel_attachable_content_type(context), detected_content_type)
-        add_content_type_spoofed_error(record, attribute, attachable, context, detected_content_type)
-      else
-        true
+        add_error(record, attribute, :content_type_spoofed, **file_error_options(attachable, context),
+          detected_content_type: detected_content_type,
+          detected_human_content_type: content_type_to_human_format(detected_content_type))
       end
+    rescue ActiveStorage::FileNotFoundError
+      add_attachment_missing_error(record, attribute, attachable, context)
     end
 
     def enable_spoofing_protection?
@@ -267,33 +261,13 @@ module ActiveStorageValidations
       Marcel::TYPE_PARENTS[content_type] || []
     end
 
-    def add_content_type_invalid_error(record, attribute, attachable, context)
-      errors_options = initialize_and_populate_error_options(options, attachable, context)
-      add_error(record, attribute, ERROR_TYPES.first, **errors_options)
-      false
-    end
-
-    def add_content_type_spoofed_error(record, attribute, attachable, context, detected_content_type)
-      errors_options = initialize_and_populate_error_options(options, attachable, context)
-      errors_options[:detected_content_type] = detected_content_type
-      errors_options[:detected_human_content_type] = content_type_to_human_format(detected_content_type)
-      add_error(record, attribute, ERROR_TYPES.second, **errors_options)
-      false
-    end
-
-    def add_content_type_analysis_failed_error(record, attribute, attachable, context)
-      errors_options = initialize_and_populate_error_options(options, attachable, context)
-      add_error(record, attribute, ERROR_TYPES.third, **errors_options)
-      false
-    end
-
-    def initialize_and_populate_error_options(options, attachable, context)
-      errors_options = initialize_error_options(options, attachable)
-      errors_options[:content_type] = context.content_type
-      errors_options[:human_content_type] = content_type_to_human_format(context.content_type)
-      errors_options[:authorized_human_content_types] = content_type_to_human_format(context.authorized_content_types)
-      errors_options[:count] = context.authorized_content_types.size
-      errors_options
+    def file_error_options(attachable, context)
+      super.merge(
+        content_type: context.content_type,
+        human_content_type: content_type_to_human_format(context.content_type),
+        authorized_human_content_types: content_type_to_human_format(context.authorized_content_types),
+        count: context.authorized_content_types.size
+      )
     end
 
     def content_type_to_human_format(content_type)

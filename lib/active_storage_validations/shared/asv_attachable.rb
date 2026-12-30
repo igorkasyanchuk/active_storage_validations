@@ -38,7 +38,7 @@ module ActiveStorageValidations
     # necessary to perform file analyses.
     #
     # +validation_options+ (flattened options, authorized ratios, …) are
-    # computed once by the caller and passed to every +is_valid?+: Proc
+    # computed once by the caller and passed to every +validate_file+: Proc
     # options used to be evaluated again for each file (N+1 queries).
     #
     # A file that could not be analyzed is analyzed once per validation, not
@@ -49,11 +49,11 @@ module ActiveStorageValidations
         metadata = begin
           metadata_for_validation(record, blob, attachable, metadata_keys)
         rescue ActiveStorage::FileNotFoundError
-          add_attachment_missing_error(record, attribute, attachable)
+          add_attachment_missing_error(record, attribute, attachable, *validation_options)
           next
         end
 
-        is_valid?(record, attribute, attachable, metadata, *validation_options)
+        validate_file(record, attribute, attachable, metadata, *validation_options)
         share_failed_analysis(record, blob, metadata_keys, errors_count)
       end
     end
@@ -145,17 +145,14 @@ module ActiveStorageValidations
       Marcel::MimeType.for(name: attachable_filename(attachable).to_s)
     end
 
-    # Add a media metadata missing error when metadata is missing.
-    def add_media_metadata_missing_error(record, attribute, attachable, already_set_errors_options = nil)
-      errors_options = already_set_errors_options || initialize_error_options(options, attachable)
-      add_error(record, attribute, :media_metadata_missing, **errors_options)
+    # The file could not be analyzed, or is missing from the storage service.
+    # +validation_options+ are those of #validate_files_from_metadata.
+    def add_media_metadata_missing_error(record, attribute, attachable, *validation_options)
+      add_error(record, attribute, :media_metadata_missing, **file_error_options(attachable, *validation_options))
     end
 
-    # Add an attachment missing error when an ActiveStorage::FileNotFoundError
-    # is raised.
-    def add_attachment_missing_error(record, attribute, attachable, already_set_errors_options = nil)
-      errors_options = already_set_errors_options || initialize_error_options(options, attachable)
-      add_error(record, attribute, :attachment_missing, **errors_options)
+    def add_attachment_missing_error(record, attribute, attachable, *validation_options)
+      add_error(record, attribute, :attachment_missing, **file_error_options(attachable, *validation_options))
     end
   end
 end

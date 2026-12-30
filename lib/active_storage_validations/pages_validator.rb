@@ -19,6 +19,7 @@ module ActiveStorageValidations
       media_metadata_missing
       attachment_missing
     ].freeze
+    MEASURE = :pages
     METADATA_KEYS = %i[pages].freeze
 
     delegate :number_to_delimited, to: ActiveSupport::NumberHelper
@@ -31,30 +32,10 @@ module ActiveStorageValidations
 
     private
 
-    def is_valid?(record, attribute, file, metadata, flat_options)
-      errors_options = initialize_error_options(options, file)
-      # Also for a file that cannot be analyzed: a custom message may show the
-      # bounds (`message: "must have at most %{max} pages"`).
-      populate_error_options(errors_options, flat_options)
+    def validate_file(record, attribute, file, metadata, flat_options)
+      return add_media_metadata_missing_error(record, attribute, file, flat_options) unless metadata[:pages].to_i > 0
 
-      unless valid_metadata?(metadata)
-        add_media_metadata_missing_error(record, attribute, file, errors_options)
-        return false
-      end
-
-      return true if super(metadata[:pages], flat_options)
-
-      errors_options[:pages] = format_bound_value(metadata[:pages])
-
-      keys = AVAILABLE_CHECKS & flat_options.keys
-      error_type = "pages_not_#{keys.first}".to_sym
-
-      add_error(record, attribute, error_type, **errors_options)
-      false
-    end
-
-    def valid_metadata?(metadata)
-      metadata[:pages].to_i > 0
+      validate_value(record, attribute, file, metadata[:pages], flat_options)
     end
 
     def format_bound_value(value)

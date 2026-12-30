@@ -56,12 +56,11 @@ module ActiveStorageValidations
 
     private
 
-    def is_valid?(record, attribute, attachable, metadata)
+    def validate_file(record, attribute, attachable, metadata)
       return if metadata.present?
       return if vips_unanalyzable_by_policy?(attachable)
 
-      errors_options = initialize_error_options(options, attachable)
-      add_error(record, attribute, ERROR_TYPES.first, **errors_options)
+      add_error(record, attribute, :file_not_processable, **file_error_options(attachable))
     end
 
     def vips_unanalyzable_by_policy?(attachable)
