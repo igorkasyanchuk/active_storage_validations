@@ -74,7 +74,7 @@ Surface a clear validation error instead of a low-level Vips failure.
 
 For incompatible API, schema, or behavior changes:
 
-- Add `!` after the type/scope: `feat(rails)!: drop support for Rails < 7.0.1`, or
+- Add `!` after the type/scope: `feat(rails)!: drop support for Rails < 7.2`, or
 - Add a footer: `BREAKING CHANGE: infer_file_field_accept is enabled by default`
 
 ## Legacy types (do not use)

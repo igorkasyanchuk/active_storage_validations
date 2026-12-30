@@ -20,12 +20,9 @@ RSpec.shared_examples "reads a bracketed path as itself" do
     it { expect(metadata).to eq({ width: 600, height: 800 }) }
   end
 
-  # File and Pathname attachables need Rails 7.1.
-  if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-    context "with a Pathname" do
-      let(:attachable) { path }
+  context "with a Pathname" do
+    let(:attachable) { path }
 
-      it { expect(metadata).to eq({ width: 600, height: 800 }) }
-    end
+    it { expect(metadata).to eq({ width: 600, height: 800 }) }
   end
 end

@@ -154,21 +154,13 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
       describe "File object" do
         let(:attachable) { media_io }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_content_type }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_content_type }
       end
 
       describe "Pathname object" do
         let(:attachable) { Pathname.new(media_path) }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_content_type }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_content_type }
       end
 
       describe "something else" do
@@ -220,6 +212,73 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
         )
       end
     end
+
+    context "when the blob is larger than libmagic's read limit" do
+      let(:jpeg_bytes) { File.binread(Rails.root.join("public", "image_700x500_rotated_90.jpg")) }
+      let(:padding) { "\0" * (described_class::LIBMAGIC_BYTES_LIMIT - jpeg_bytes.bytesize + 1) }
+      let(:attachable) do
+        ActiveStorage::Blob.create_and_upload!(
+          io: StringIO.new(jpeg_bytes + padding),
+          filename: "image_700x500_rotated_90.jpg",
+          content_type: "image/jpeg",
+          service_name: "test"
+        )
+      end
+
+      before do
+        allow(attachable).to receive(:download_chunk).and_call_original
+        allow(attachable).to receive(:download).and_call_original
+      end
+
+      it "only downloads the first MiB" do
+        content_type
+
+        expect(attachable).to have_received(:download_chunk).with(0...described_class::LIBMAGIC_BYTES_LIMIT)
+        expect(attachable).not_to have_received(:download)
+      end
+
+      it "detects the content type from that prefix" do
+        expect(content_type).to eq(content_type: "image/jpeg", content_type_backend: "file")
+      end
+    end
+
+    context "when the attachable is read from a local path" do
+      let(:attachable) do
+        {
+          io: open_fixture(Rails.root.join("public", "image_150x150.png")),
+          filename: "image_150x150.png",
+          content_type: "image/png"
+        }
+      end
+
+      before { allow(analyzer).to receive(:run_command).and_call_original }
+
+      it "pins libmagic to the same number of bytes as blob downloads" do
+        content_type
+
+        expect(analyzer).to have_received(:run_command)
+          .with(anything, "-E", "-P", "bytes=#{described_class::LIBMAGIC_BYTES_LIMIT}", "-b", "-L", "--mime-type", anything, payload: anything)
+      end
+    end
+
+    context "when the blob fits within libmagic's read limit" do
+      let(:attachable) do
+        ActiveStorage::Blob.create_and_upload!(
+          io: open_fixture(Rails.root.join("public", "image_150x150.png")),
+          filename: "image_150x150.png",
+          content_type: "image/png",
+          service_name: "test"
+        )
+      end
+
+      before { allow(attachable).to receive(:download_chunk).and_call_original }
+
+      it "downloads the whole blob" do
+        content_type
+
+        expect(attachable).not_to have_received(:download_chunk)
+      end
+    end
   end
 
   # Linux libmagic does not follow symlinks unless asked (`file -h` is its
@@ -237,8 +296,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
         File.chmod(0o755, path)
       end
     end
-    # A Hash io on the link (File / Pathname attachables need Rails 7.1): its
-    # path is handed to `file` as it is.
+    # The path of a Hash io is handed to `file` as it is.
     let(:attachable) { { io: open_fixture(link), filename: "avatar.png", content_type: "image/png" } }
 
     around do |example|
@@ -293,6 +351,14 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
       before { allow(analyzer).to receive(:run_command).and_return(timed_out_command_result) }
 
       it "returns nil from media_from_path" do
+        expect(media).to be_nil
+      end
+    end
+
+    context "when file cannot open the path" do
+      subject(:media) { analyzer.send(:media_from_path, Rails.root.join("public", "missing.png").to_s) }
+
+      it "returns nil instead of the error message" do
         expect(media).to be_nil
       end
     end

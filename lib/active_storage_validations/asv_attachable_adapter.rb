@@ -9,14 +9,17 @@ module ActiveStorageValidations
   #
   # Supported representations: ActiveStorage::Blob, ActionDispatch::Http::UploadedFile,
   # Rack::Test::UploadedFile, Hash, File, Pathname, and a signed blob id (String).
+  #
+  # Every handler exposes the same three methods: +content_type+, +filename+
+  # and +with_media_path+ (a filesystem path the analyzer commands can read).
+  # +with_media_path(tempfile, max_bytes:)+ lets an analyzer that only inspects
+  # the beginning of a file (libmagic) avoid downloading / copying all of it.
   class ASVAttachableAdapter
-    def self.wrap(attachable, file_supported:)
-      handler_class_for(attachable).new(attachable, file_supported: file_supported)
+    def self.wrap(attachable)
+      handler_class_for(attachable).new(attachable)
     end
 
     # Filename for error options. Unknown types return nil (never raise).
-    # File / Pathname are always accepted here so a validation error can name
-    # the file even on Rails versions that cannot attach them.
     def self.filename_for(file)
       case file
       when ActiveStorage::Attached, ActiveStorage::Attachment
@@ -24,7 +27,7 @@ module ActiveStorageValidations
       else
         return unless known?(file)
 
-        wrap(file, file_supported: true).filename
+        wrap(file).filename
       end
     end
 
@@ -47,9 +50,8 @@ module ActiveStorageValidations
     private_class_method :handler_class_for
 
     class Base
-      def initialize(attachable, file_supported:)
+      def initialize(attachable)
         @attachable = attachable
-        @file_supported = file_supported
       end
 
       def content_type
@@ -57,10 +59,6 @@ module ActiveStorageValidations
       end
 
       def filename
-        raise NotImplementedError
-      end
-
-      def read(max_byte_size: nil)
         raise NotImplementedError
       end
 
@@ -72,10 +70,7 @@ module ActiveStorageValidations
       def blob_key
       end
 
-      def rewind
-      end
-
-      def with_media_path(_tempfile)
+      def with_media_path(_tempfile, max_bytes: nil)
         raise NotImplementedError
       end
 
@@ -87,20 +82,16 @@ module ActiveStorageValidations
             "got #{@attachable.inspect}"
       end
 
-      def read_from(io, max_byte_size)
-        max_byte_size ? io.read(max_byte_size) : io.read
-      end
-
       # +tempfile+ is an Analyzer::MediaTempfile: #to_io creates the file, so
       # only an attachable that is copied gets one. On the File itself,
       # IO.copy_stream keeps its kernel copy (it only calls #write on an IO-like).
-      def copy_to_tempfile(tempfile, source)
+      def copy_to_tempfile(tempfile, source, max_bytes: nil)
         tempfile = tempfile.to_io
 
         if source.is_a?(ActiveStorage::Blob)
-          source.download { |chunk| tempfile.write(chunk) }
+          download_blob(tempfile, source, max_bytes)
         else
-          IO.copy_stream(source, tempfile)
+          IO.copy_stream(source, tempfile, max_bytes)
           source.rewind
         end
 
@@ -118,28 +109,28 @@ module ActiveStorageValidations
       # is never read as a command-line option or an ffmpeg protocol.
       # File.absolute_path, unlike File.expand_path, leaves a leading `~` alone
       # (`~$lock.png`, an Office lock file, is not a home directory).
-      def with_path_or_copy(tempfile, path, io, &block)
+      def with_path_or_copy(tempfile, path, io, max_bytes:, &block)
         if regular_file_of?(path, io)
-          return copy_file_to_tempfile(tempfile, path, &block) if selector_suffix?(path)
+          return copy_file_to_tempfile(tempfile, path, max_bytes: max_bytes, &block) if selector_suffix?(path)
 
           yield File.absolute_path(path)
         else
-          copy_to_tempfile(tempfile, io, &block)
+          copy_to_tempfile(tempfile, io, max_bytes: max_bytes, &block)
         end
       end
 
-      # libvips reads `photo.jpg[shrink=8]` as photo.jpg loaded with options,
-      # and ImageMagick reads `photo.jpg[0]` as frame 0 of photo.jpg: a file
-      # named like that (an app saving uploads under the client's name) was
-      # measured as its sibling file, or not at all. Its copy is read under the
-      # tempfile's name instead. Uploads never get there: Ruby's Tempfile drops
-      # brackets from the suffix Rack takes from the client's filename.
+      # libvips reads `photo.jpg[shrink=8]` as photo.jpg loaded with options, and
+      # ImageMagick reads `photo.jpg[0]` as frame 0 of photo.jpg: a file named like
+      # that (an app saving uploads under the client's name) would be measured as
+      # its sibling file. Its copy is read under the tempfile's name instead.
+      # Uploads never get there: Ruby's Tempfile drops brackets from the suffix
+      # Rack takes from the client's filename.
       def selector_suffix?(path)
         File.basename(path.to_s).include?("[")
       end
 
-      def copy_file_to_tempfile(tempfile, path, &block)
-        File.open(path, "rb") { |file| copy_to_tempfile(tempfile, file, &block) }
+      def copy_file_to_tempfile(tempfile, path, max_bytes: nil, &block)
+        File.open(path, "rb") { |file| copy_to_tempfile(tempfile, file, max_bytes: max_bytes, &block) }
       end
 
       # A closed IO (`File.open(path) { |f| record.avatar.attach(io: f, …) }`)
@@ -151,6 +142,14 @@ module ActiveStorageValidations
         File.identical?(io, path)
       rescue SystemCallError, TypeError, IOError
         false
+      end
+
+      def download_blob(tempfile, blob, max_bytes)
+        if max_bytes && blob.byte_size.to_i > max_bytes
+          tempfile.write(blob.download_chunk(0...max_bytes))
+        else
+          blob.download { |chunk| tempfile.write(chunk) }
+        end
       end
 
       def marcel_content_type
@@ -167,10 +166,6 @@ module ActiveStorageValidations
         @attachable.filename
       end
 
-      def read(max_byte_size: nil)
-        max_byte_size ? @attachable.download_chunk(0...max_byte_size) : @attachable.download
-      end
-
       def byte_size
         @attachable.byte_size
       end
@@ -179,14 +174,14 @@ module ActiveStorageValidations
         @attachable.key
       end
 
-      def with_media_path(tempfile, &block)
-        copy_to_tempfile(tempfile, @attachable, &block)
+      def with_media_path(tempfile, max_bytes: nil, &block)
+        copy_to_tempfile(tempfile, @attachable, max_bytes: max_bytes, &block)
       end
     end
 
     class SignedId < Blob
-      def initialize(attachable, file_supported:)
-        super(ActiveStorage::Blob.find_signed!(attachable), file_supported: file_supported)
+      def initialize(attachable)
+        super(ActiveStorage::Blob.find_signed!(attachable))
       end
     end
 
@@ -199,22 +194,14 @@ module ActiveStorageValidations
         @attachable.original_filename
       end
 
-      def read(max_byte_size: nil)
-        read_from(@attachable, max_byte_size)
-      end
-
       def byte_size
         @attachable.size
       end
 
-      def rewind
-        @attachable.rewind
-      end
-
-      def with_media_path(tempfile, &block)
+      def with_media_path(tempfile, max_bytes: nil, &block)
         io = @attachable.tempfile
         path = io.path if io.respond_to?(:path)
-        with_path_or_copy(tempfile, path, io, &block)
+        with_path_or_copy(tempfile, path, io, max_bytes: max_bytes, &block)
       end
     end
 
@@ -227,36 +214,23 @@ module ActiveStorageValidations
         @attachable[:filename]
       end
 
-      def read(max_byte_size: nil)
-        read_from(@attachable[:io], max_byte_size)
-      end
-
       def byte_size
         io = @attachable[:io]
         io.size if io.respond_to?(:size)
-      end
-
-      def rewind
-        @attachable[:io].rewind
       end
 
       # Rails only requires the io to respond to #read / #rewind / #size, so it
       # may be a StringIO or any IO-like wrapper (streaming download, Zip entry,
       # …) with no file behind it. Only path-backed IOs (File, Tempfile,
       # uploaded files) can be handed to the analyzers' commands as they are.
-      def with_media_path(tempfile, &block)
+      def with_media_path(tempfile, max_bytes: nil, &block)
         io = @attachable[:io]
         path = io.to_path if io.respond_to?(:to_path)
-        with_path_or_copy(tempfile, path, io, &block)
+        with_path_or_copy(tempfile, path, io, max_bytes: max_bytes, &block)
       end
     end
 
     class FileLike < Base
-      def initialize(attachable, file_supported:)
-        super
-        raise_unsupported unless file_supported
-      end
-
       def content_type
         marcel_content_type
       end
@@ -270,16 +244,8 @@ module ActiveStorageValidations
         File.size?(@attachable.to_path)
       end
 
-      def read(max_byte_size: nil)
-        read_from(@attachable, max_byte_size)
-      end
-
-      def rewind
-        @attachable.rewind
-      end
-
-      def with_media_path(tempfile, &block)
-        with_path_or_copy(tempfile, @attachable.path, @attachable, &block)
+      def with_media_path(tempfile, max_bytes: nil, &block)
+        with_path_or_copy(tempfile, @attachable.path, @attachable, max_bytes: max_bytes, &block)
       end
     end
 
@@ -290,20 +256,16 @@ module ActiveStorageValidations
         File.size?(@attachable.to_s)
       end
 
-      def rewind
-        File.open(@attachable) { |file| file.rewind }
-      end
-
-      def with_media_path(tempfile, &block)
+      def with_media_path(tempfile, max_bytes: nil, &block)
         path = File.absolute_path(@attachable.to_s)
-        return copy_file_to_tempfile(tempfile, path, &block) if selector_suffix?(path) && File.file?(path)
+        return copy_file_to_tempfile(tempfile, path, max_bytes: max_bytes, &block) if selector_suffix?(path) && File.file?(path)
 
         yield path
       end
     end
 
     class Unsupported < Base
-      def initialize(attachable, file_supported:)
+      def initialize(attachable)
         super
         raise_unsupported
       end

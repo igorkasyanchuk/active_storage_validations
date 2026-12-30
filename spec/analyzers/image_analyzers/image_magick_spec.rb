@@ -61,7 +61,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
 
       info = analyzer.send(:media_from_path, path)
 
-      expect(info.valid?).to be(true)
+      expect(analyzer.send(:media_supported?, info)).to be(true)
       expect(info.width).to eq(150)
       expect(info.height).to eq(150)
       expect(seen_argv.any? { |part| part.to_s.include?("identify") || part.to_s == "magick" }).to be(true)
@@ -124,8 +124,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
     # selector: summer%20dress.png[0] was "summer<20 spaces>0ress.png".
     context "when the filename contains a %" do
       let(:dir) { Pathname.new(Dir.mktmpdir) }
-      # A Hash io on that file (File / Pathname attachables need Rails 7.1):
-      # its path is handed to ImageMagick as it is.
+      # The path of a Hash io is handed to ImageMagick as it is.
       let(:path) { dir.join("summer%20dress.png").tap { |file| FileUtils.cp(Rails.root.join("public", "image_150x150.png"), file) } }
       let(:attachable) { { io: open_fixture(path), filename: "summer%20dress.png", content_type: "image/png" } }
 
@@ -165,7 +164,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
     it "marks empty stdout as invalid without raising" do
       info = analyzer.send(:parse_identify_output, "")
 
-      expect(info.valid?).to be(false)
+      expect(analyzer.send(:media_supported?, info)).to be(false)
       expect(info.width).to eq(0)
       expect(info.height).to eq(0)
     end
@@ -173,7 +172,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
     it "marks garbage stdout as invalid without raising" do
       info = analyzer.send(:parse_identify_output, "not-a-dimension")
 
-      expect(info.valid?).to be(false)
+      expect(analyzer.send(:media_supported?, info)).to be(false)
     end
 
     # Fields: %w %h %W %H %m %[EXIF:Orientation] %[orientation]
@@ -199,7 +198,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
       stdout = "150\t150\t150\t150\tPNG\t\tUndefined\n300\t200\t300\t200\tPNG\t\tRightTop\n"
       info = analyzer.send(:parse_identify_output, stdout)
 
-      expect(info.valid?).to be(true)
+      expect(analyzer.send(:media_supported?, info)).to be(true)
       expect(info.width).to eq(150)
       expect(info.height).to eq(150)
       # Trailing frames leave junk after the first tab-split; rotation must not crash.

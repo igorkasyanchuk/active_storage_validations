@@ -1,9 +1,9 @@
 # frozen_string_literal: true
 
-require_relative "base_comparison_validator"
+require_relative "size_validator"
 
 module ActiveStorageValidations
-  class TotalSizeValidator < BaseComparisonValidator
+  class TotalSizeValidator < SizeValidator
     ERROR_TYPES = %i[
       total_file_size_not_less_than
       total_file_size_not_less_than_or_equal_to
@@ -13,7 +13,7 @@ module ActiveStorageValidations
       total_file_size_not_equal_to
     ].freeze
 
-    delegate :number_to_human_size, to: ActiveSupport::NumberHelper
+    MEASURE = :total_file_size
 
     def validate_each(record, attribute, _value)
       custom_check_validity!(record, attribute)
@@ -21,24 +21,13 @@ module ActiveStorageValidations
       return if no_attachments?(record, attribute)
 
       # Files marked for destruction do not count. When none remains, there is
-      # nothing to validate, as for a record without files: `greater_than`
-      # used to fail it with "current size is 0 Bytes".
+      # nothing to validate, as for a record without files: a total of 0 would fail
+      # `greater_than`.
       files = attached_files(record, attribute)
       return if files.empty?
 
       total_file_size = files.sum { |file| file.blob.byte_size }
-      flat_options = set_flat_options(record)
-
-      return if is_valid?(total_file_size, flat_options)
-
-      errors_options = initialize_error_options(options, nil)
-      populate_error_options(errors_options, flat_options)
-      errors_options[:total_file_size] = format_bound_value(total_file_size)
-
-      keys = AVAILABLE_CHECKS & flat_options.keys
-      error_type = "total_file_size_not_#{keys.first}".to_sym
-
-      add_error(record, attribute, error_type, **errors_options)
+      validate_value(record, attribute, nil, total_file_size, set_flat_options(record))
     end
 
     private
@@ -49,10 +38,6 @@ module ActiveStorageValidations
       unless record.send(attribute).is_a?(ActiveStorage::Attached::Many)
         raise ArgumentError, "This validator is only available for has_many_attached relations"
       end
-    end
-
-    def format_bound_value(value)
-      number_to_human_size(value)
     end
   end
 end

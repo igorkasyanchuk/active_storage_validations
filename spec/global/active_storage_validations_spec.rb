@@ -26,26 +26,12 @@ RSpec.describe ActiveStorageValidations do
     end
 
     # Only stdout is compared: Ruby may warn on stderr about the Rails version
-    # under test (Rails 7.0 loads tsort, no longer a default gem on Ruby 4.1).
+    # under test.
     it "loads the Rails integration it needs" do
       output, errors, status = result
 
       expect(status).to be_success, errors
       expect(output).to eq("Rails::Engine Rails::Railtie")
-    end
-  end
-
-  describe ".deprecator" do
-    subject(:deprecator) { described_class.deprecator }
-
-    it "names the gem and the version that removes what it warns about" do
-      expect(deprecator).to have_attributes(gem_name: "active_storage_validations", deprecation_horizon: "5.0")
-    end
-
-    it "follows the application's deprecation settings" do
-      skip "Rails 7.0 has no deprecators registry" unless Rails.application.respond_to?(:deprecators)
-
-      expect(Rails.application.deprecators[:active_storage_validations]).to be(deprecator)
     end
   end
 

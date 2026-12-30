@@ -83,8 +83,8 @@ module ActiveStorageValidations
       terms = descriptor.to_s.split(":", 2)
       numerator = parse_integer(terms[0])
       denominator = parse_integer(terms[1])
-      # A zero side means no known ratio (ffprobe writes 0:1); a zero
-      # denominator made the displayed height 0, so the video was unanalyzable.
+      # A zero side means no known ratio (ffprobe writes 0:1); a zero denominator
+      # would make the displayed height 0.
       return if numerator.nil? || denominator.nil? || numerator.zero? || denominator.zero?
 
       [ numerator, denominator ]
@@ -129,9 +129,8 @@ module ActiveStorageValidations
       @tags ||= video_stream["tags"] || {}
     end
 
-    # ffprobe reports an Array of hashes. Default to [] (Rails does the same)
-    # so Enumerable#detect yields those hashes. A Hash default made detect
-    # yield [key, value] pairs and could raise TypeError from valid?.
+    # ffprobe reports an Array of hashes. Default to [] (Rails does the same) so
+    # Enumerable#detect yields those hashes.
     def side_data
       list = video_stream["side_data_list"]
       @side_data ||= list.is_a?(Array) ? list : []

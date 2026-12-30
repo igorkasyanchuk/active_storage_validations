@@ -26,28 +26,23 @@ module ActiveStorageValidations
 
     private
 
-    def read_media
-      create_media_tempfile do |tempfile|
-        begin
-          if media(tempfile).present?
-            yield media(tempfile)
-          else
-            logger.info "Skipping content_type analysis because #{backend} doesn't support the file"
-            nil
-          end
-        ensure
-          tempfile.close
-        end
-      end
-    rescue Errno::ENOENT
-      raise missing_backend_error
+    def analysis_name
+      "content_type analysis"
+    end
+
+    def tool_name
+      backend.to_s
+    end
+
+    def skipped_analysis
+      nil
+    end
+
+    def handle_missing_tool
+      raise CommandLineToolNotInstalledError, "#{tool_name} command-line tool is not installed"
     end
 
     def backend
-      raise NotImplementedError
-    end
-
-    def missing_backend_error
       raise NotImplementedError
     end
   end

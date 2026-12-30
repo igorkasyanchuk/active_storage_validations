@@ -19,6 +19,20 @@ RSpec.shared_examples "interpolates custom message placeholders" do
       end
     end
 
+    context "when the file is missing from storage" do
+      before do
+        blob = ActiveStorage::Blob.create_and_upload!(**file_not_matching_placeholders)
+        blob.service.delete(blob.key)
+        model.with_message_placeholders.attach(blob)
+      end
+
+      it "shows the bounds and leaves the measured value blank" do
+        model.valid?
+
+        expect(messages).to eq([ message_for_unanalyzable_file ])
+      end
+    end
+
     context "when the file does not match the requirements" do
       before { model.with_message_placeholders.attach(file_not_matching_placeholders) }
 

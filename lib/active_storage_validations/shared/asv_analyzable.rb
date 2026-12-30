@@ -8,7 +8,7 @@ module ActiveStorageValidations
   module ASVAnalyzable
     extend ActiveSupport::Concern
 
-    DEFAULT_IMAGE_PROCESSOR = :mini_magick
+    DEFAULT_IMAGE_PROCESSOR = :vips
     # Keys written by the content-type sniffers. They record what the file
     # claims to be, not whether an analyzer could decode it, so they must never
     # count as evidence that a media analysis happened.
@@ -20,7 +20,21 @@ module ActiveStorageValidations
     FailedAnalysis = Struct.new(:blob, :timeout_options)
     FAILED_ANALYSIS = :@active_storage_validations_failed_analysis
 
+    # Every validator that runs analyzers accepts +timeout:+. Checked here, after
+    # the validator's own check_validity!, rather than in each of them.
+    def initialize(*)
+      super
+      ensure_timeout_validity
+    end
+
     private
+
+    def ensure_timeout_validity
+      return unless options.key?(:timeout)
+      return if ActiveStorageValidations.valid_command_timeout?(options[:timeout])
+
+      raise ArgumentError, "You must pass a positive number of seconds, or nil to disable it, to :timeout (got #{options[:timeout].inspect})"
+    end
 
     # #metadata_for, unless another validator of this validation already ran
     # the same analysis for nothing (#share_failed_analysis): the blob's cached
@@ -34,10 +48,9 @@ module ActiveStorageValidations
 
     # An analysis that produced nothing (missing CLI, timed out command,
     # unreadable file) is not cached on the blob, so that a later validation
-    # retries it. Every metadata validator of the attribute therefore ran it
-    # again within the same validation: dimension + duration + with_audio +
-    # processable_file on a file that hangs ffprobe held the request for four
-    # timeouts, and downloaded a blob four times.
+    # retries it. Without this, every metadata validator of the attribute would
+    # run it again within the same validation: four validators on a file that
+    # hangs ffprobe would hold the request for four timeouts.
     #
     # The failure is remembered on the error this validator just added for the
     # file (+errors_count+ is the number of errors before it ran), so it lasts
@@ -69,13 +82,9 @@ module ActiveStorageValidations
     # attachable with the corresponding analyzer and set the metadata in the
     # blob.
     def metadata_for(blob, attachable, metadata_keys)
-      if content_type_metadata_keys?(metadata_keys)
-        return content_type_metadata_for(blob, attachable)
-      end
-
       return media_metadata(blob) if blob_has_asv_metadata?(blob, metadata_keys)
 
-      new_metadata = generate_metadata_for(attachable, metadata_keys, blob) || {}
+      new_metadata = generate_metadata_for(attachable, blob) || {}
       blob.merge_into_active_storage_validations_metadata(memoize_unavailable_keys(new_metadata, metadata_keys))
       persist_asv_metadata(blob)
 
@@ -111,29 +120,6 @@ module ActiveStorageValidations
       new_metadata.merge(unavailable_keys.index_with(nil))
     end
 
-    def content_type_metadata_keys?(metadata_keys)
-      metadata_keys == ActiveStorageValidations::ContentTypeValidator::METADATA_KEYS
-    end
-
-    # Same cache semantics as +metadata_for+, plus backend matching.
-    # Legacy blobs that only have +asv_content_type+ (no backend key) are treated
-    # as +:file+ — so existing file-backend analyses keep hitting the cache and
-    # are not re-analyzed / rewritten.
-    def content_type_metadata_for(blob, attachable)
-      backend = spoofing_protection_backend
-      cached = blob.active_storage_validations_metadata
-      return cached if content_type_cache_hit?(cached, backend)
-
-      metadata_keys = ActiveStorageValidations::ContentTypeValidator::METADATA_KEYS
-      new_metadata = generate_metadata_for(attachable, metadata_keys)
-      return failed_content_type_metadata(backend) if content_type_analysis_failed?(new_metadata)
-
-      blob.merge_into_active_storage_validations_metadata(new_metadata)
-      persist_asv_metadata(blob)
-
-      blob.active_storage_validations_metadata
-    end
-
     # A bare +valid?+ on a new record must not INSERT an +active_storage_blobs+
     # row (no file on the service, orphaned if the record is never saved).
     # In-memory +asv_*+ on the unsaved blob is persisted by Rails when the
@@ -153,26 +139,6 @@ module ActiveStorageValidations
       nil
     end
 
-    def content_type_analysis_failed?(new_metadata)
-      new_metadata.blank? || new_metadata[:content_type].blank?
-    end
-
-    # Do not return / persist another backend's cached type after a failed sniff
-    # (timeout, unsupported file, invalid Magika JSON, …). Fail closed for this
-    # request; leave blob metadata unchanged so a later attempt can retry.
-    def failed_content_type_metadata(backend)
-      { content_type: nil, content_type_backend: backend.to_s }
-    end
-
-    def content_type_cache_hit?(cached, backend)
-      return false unless cached.present? && cached[:content_type].present?
-
-      # Missing / blank backend => legacy file analysis (pre-Magika support).
-      # Those blobs keep hitting the cache for +:file+ and are not rewritten.
-      stored_backend = (cached[:content_type_backend].presence || "file").to_s
-      stored_backend == backend.to_s
-    end
-
     def blob_has_asv_metadata?(blob, metadata_keys)
       cached = media_metadata(blob)
       return false unless cached.present?
@@ -180,31 +146,29 @@ module ActiveStorageValidations
       metadata_keys.all? { |key| cached.key?(key) }
     end
 
-    def generate_metadata_for(attachable, metadata_keys, blob = nil)
-      if content_type_metadata_keys?(metadata_keys)
-        content_type_analyzer_for(attachable).content_type
-      else
-        metadata_analyzer_for(attachable, blob).metadata
-      end
+    def generate_metadata_for(attachable, blob)
+      metadata_analyzer_for(attachable, blob).metadata
     end
 
-    def metadata_analyzer_for(attachable, blob = nil)
+    # Compared up to the slash only: React Native apps declare a bare "image".
+    def metadata_analyzer_for(attachable, blob)
       content_type = analyzable_content_type(attachable, blob)
-      return pdf_analyzer_for(attachable) if content_type == "application/pdf"
 
-      case content_type.to_s.split("/").first
-      when "image" then image_analyzer_for(attachable)
-      when "video" then video_analyzer_for(attachable)
-      when "audio" then audio_analyzer_for(attachable)
-      else fallback_analyzer_for(attachable)
+      analyzer = case content_type.to_s.split("/").first
+      when "image" then image_analyzer
+      when "video" then Analyzer::VideoAnalyzer
+      when "audio" then Analyzer::AudioAnalyzer
+      else content_type == "application/pdf" ? Analyzer::PdfAnalyzer : Analyzer::NullAnalyzer
       end
+
+      analyzer.new(attachable, **analyzer_timeout_options)
     end
 
     # Pick the analyzer from the declared type (downcased, parameters removed),
     # then from the type Rails identified for the blob (its magic bytes, unless
-    # attached with `identify: false`), then from the filename. Blank and
-    # generic types are skipped: a PNG uploaded as application/octet-stream,
-    # IMAGE/PNG or "" used to get the null analyzer (file_not_processable).
+    # attached with `identify: false`), then from the filename. Blank and generic
+    # types are skipped: a PNG may be uploaded as application/octet-stream,
+    # IMAGE/PNG or "".
     #
     # The declared type stays first on purpose: routing on the identified type
     # would analyze a video or PDF uploaded as image/png with the video / PDF
@@ -219,30 +183,23 @@ module ActiveStorageValidations
       marcel_content_type_from_filename(attachable)
     end
 
-    def pdf_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::PdfAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def image_analyzer_for(attachable)
+    # An unknown processor fails closed.
+    def image_analyzer
       case image_processor
-      when :mini_magick
-        ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick.new(attachable, **analyzer_timeout_options)
-      when :vips
-        ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips.new(attachable, **analyzer_timeout_options)
-      else
-        # Unknown processors must not return nil — `.metadata` would raise from
-        # valid? instead of failing closed.
-        fallback_analyzer_for(attachable)
+      when :mini_magick then Analyzer::ImageAnalyzer::ImageMagick
+      when :vips then Analyzer::ImageAnalyzer::Vips
+      else Analyzer::NullAnalyzer
       end
     end
 
     def image_processor
-      # Rails returns nil for default image processor, because it is set in an after initialize callback
-      # https://github.com/rails/rails/blob/main/activestorage/lib/active_storage/engine.rb
-      # `:disabled` (Rails 8.1) only turns variants off, and Rails tells apps
-      # without the image_processing gem to set it: their images are analyzed
-      # with the default processor, as when none is set. An unknown processor
-      # fails closed (#image_analyzer_for).
+      # Rails may still return nil before its after-initialize callback sets the
+      # processor (https://github.com/rails/rails/blob/main/activestorage/lib/active_storage/engine.rb).
+      # Fall back to libvips, which Rails uses for variants and which the
+      # README recommends. `:disabled` (Rails 8.1) only turns variants off, and
+      # Rails tells apps without the image_processing gem to set it: their
+      # images are analyzed with the default processor too. An unknown
+      # processor fails closed (#image_analyzer).
       processor = ActiveStorage.variant_processor
       processor = DEFAULT_IMAGE_PROCESSOR if processor.nil? || processor == :disabled
       processor.is_a?(Class) ? image_processor_for_transformer(processor) : processor
@@ -250,34 +207,17 @@ module ActiveStorageValidations
 
     # Rails 8.2+ also accepts a transformer class
     # (`config.active_storage.variant_processor = MyTransformer`). It names the
-    # image library only when it extends Rails' ImageMagick transformer; any
-    # other class is analyzed with libvips, Rails' default transformer, instead
-    # of failing every image. Ancestors are compared by name: referencing the
-    # constants would autoload them, and they require the image_processing gem.
+    # image library only when it extends Rails' ImageMagick / Vips transformer;
+    # any other class gets the default analyzer instead of failing every image.
+    # Ancestors are compared by name: referencing the constants would autoload
+    # them, and they require the image_processing gem.
     def image_processor_for_transformer(transformer)
       ancestor_names = transformer.ancestors.map(&:name)
 
-      ancestor_names.include?("ActiveStorage::Transformers::ImageMagick") ? :mini_magick : :vips
-    end
-
-    def video_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::VideoAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def audio_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::AudioAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def fallback_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::NullAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def content_type_analyzer_for(attachable)
-      case spoofing_protection_backend
-      when :magika
-        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika.new(attachable, **analyzer_timeout_options)
+      if ancestor_names.include?("ActiveStorage::Transformers::ImageMagick")
+        :mini_magick
       else
-        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File.new(attachable, **analyzer_timeout_options)
+        DEFAULT_IMAGE_PROCESSOR
       end
     end
 

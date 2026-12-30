@@ -292,6 +292,26 @@ RSpec.describe ActiveStorageValidations::Matchers::DimensionValidatorMatcher do
         it { is_expected_not_to_match_for(klass) }
       end
 
+      %i[min_zero min_zero_proc].each do |attribute|
+        context "when matching #{dimension}_min(0) against the #{attribute} validator" do
+          subject(:configured_matcher) { matcher.public_send(matcher_method, 0) }
+
+          let(:model_attribute) { attribute }
+
+          it { is_expected_to_match_for(klass) }
+        end
+      end
+
+      %i[one_pixel_min one_pixel_min_proc one_pixel_size one_pixel_in one_pixel_exact].each do |attribute|
+        context "when matching #{dimension}_min(0) against the #{attribute} validator" do
+          subject(:configured_matcher) { matcher.public_send(matcher_method, 0) }
+
+          let(:model_attribute) { attribute }
+
+          it { is_expected_not_to_match_for(klass) }
+        end
+      end
+
       # No lower bound accepts the smallest size, as 4.1 matched.
       context "when matching #{dimension}_min(0) against a #{dimension} max-only validator" do
         subject(:configured_matcher) { matcher.public_send(matcher_method, 0) }

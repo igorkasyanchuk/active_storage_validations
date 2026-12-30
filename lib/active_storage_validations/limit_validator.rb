@@ -27,13 +27,13 @@ module ActiveStorageValidations
     def validate_each(record, attribute, _value)
       files = attached_files(record, attribute).reject(&:blank?)
       flat_options = set_flat_options(record)
+      ensure_proc_bounds_validity(flat_options)
       count = files.count
 
       return if files_count_valid?(count, flat_options)
 
-      errors_options = initialize_and_populate_error_options(options, flat_options, count)
-      error_type = set_error_type(flat_options, count)
-      add_error(record, attribute, error_type, **errors_options)
+      add_error(record, attribute, error_type(flat_options, count),
+        **initialize_error_options(options), min: flat_options[:min], max: flat_options[:max], count: count)
     end
 
     private
@@ -54,33 +54,45 @@ module ActiveStorageValidations
     end
 
     def ensure_arguments_validity
-      raise ArgumentError, "You must pass integers to :min and :max" unless bounds_are_integer_or_proc?
+      raise ArgumentError, "You must pass non-negative integers to :min and :max" unless bounds_are_integer_or_proc?
       raise ArgumentError, "You must pass a higher value to :max than to :min" if min_higher_than_max?
     end
 
     # A Proc is a deferred integer (`min: 1, max: -> { record.plan_limit }`).
-    # Only static integers can be compared at boot.
+    # Only static integers can be compared at boot. A negative :max would reject
+    # every record, even one without files.
     def bounds_are_integer_or_proc?
       AVAILABLE_CHECKS.all? { |bound| bound_is_integer_or_proc?(bound) }
     end
 
     def bound_is_integer_or_proc?(bound)
-      !options.key?(bound) || options[bound].is_a?(Integer) || options[bound].is_a?(Proc)
+      !options.key?(bound) || valid_bound?(options[bound]) || options[bound].is_a?(Proc)
+    end
+
+    def valid_bound?(value)
+      value.is_a?(Integer) && !value.negative?
+    end
+
+    # Procs escape check_validity!, so a non-number they return raises like a
+    # static option. nil means no bound. Their result is data, not configuration:
+    # a Float / BigDecimal plan column is compared as is, and a negative value (a
+    # quota the record is already over) fails the record with the usual error.
+    def ensure_proc_bounds_validity(flat_options)
+      AVAILABLE_CHECKS.each do |bound|
+        next unless options[bound].is_a?(Proc)
+
+        value = flat_options[bound]
+        next if value.nil? || value.is_a?(Numeric)
+
+        raise ArgumentError, "You must pass numbers to :min and :max (got #{value.inspect} from a Proc for :#{bound})"
+      end
     end
 
     def min_higher_than_max?
       options[:min] > options[:max] if options[:min].is_a?(Integer) && options[:max].is_a?(Integer)
     end
 
-    def initialize_and_populate_error_options(options, flat_options, count)
-      errors_options = initialize_error_options(options)
-      errors_options[:min] = flat_options[:min]
-      errors_options[:max] = flat_options[:max]
-      errors_options[:count] = count
-      errors_options
-    end
-
-    def set_error_type(flat_options, count)
+    def error_type(flat_options, count)
       has_min = bound_present?(flat_options, :min)
       has_max = bound_present?(flat_options, :max)
 

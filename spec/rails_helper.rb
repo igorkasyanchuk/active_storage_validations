@@ -38,7 +38,7 @@ Dir[File.expand_path("{validators,matchers,analyzers}/support/**/*.rb", __dir__)
 Dir[File.expand_path("{validators,matchers,analyzers}/shared_examples/**/*.rb", __dir__)].sort.each { |f| require f }
 
 RSpec.configure do |config|
-  config.fixture_paths = [ File.expand_path("../test/fixtures", __dir__) ] if config.respond_to?(:fixture_paths=)
+  config.fixture_paths = [ File.expand_path("../test/fixtures", __dir__) ]
   config.use_transactional_fixtures = true
   config.infer_spec_type_from_file_location!
   config.filter_rails_from_backtrace!

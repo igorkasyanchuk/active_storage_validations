@@ -16,8 +16,8 @@ RSpec.describe ActiveStorageValidations::Analyzer::MediaTempfile do
       expect { tempfile }.not_to(change { files_named_like_media_tempfiles })
     end
 
-    it "has nothing to close or delete" do
-      expect { tempfile.close and tempfile.delete }.not_to raise_error
+    it "has nothing to delete" do
+      expect { tempfile.delete }.not_to raise_error
     end
   end
 
@@ -50,24 +50,6 @@ RSpec.describe ActiveStorageValidations::Analyzer::MediaTempfile do
     end
   end
 
-  describe "#close" do
-    before { tempfile.to_io }
-
-    after { tempfile.delete }
-
-    it "closes the file and keeps it on disk" do
-      tempfile.close
-
-      expect(tempfile.to_io).to be_closed
-      expect(File).to exist(tempfile.to_io.path)
-    end
-
-    it "can be called twice" do
-      tempfile.close
-      expect { tempfile.close }.not_to raise_error
-    end
-  end
-
   describe "#delete" do
     let!(:path) { tempfile.to_io.path }
 
@@ -78,8 +60,8 @@ RSpec.describe ActiveStorageValidations::Analyzer::MediaTempfile do
       expect(File).not_to exist(path)
     end
 
-    it "removes a file the analyzer already closed" do
-      tempfile.close
+    it "removes a file already closed" do
+      tempfile.to_io.close
       tempfile.delete
 
       expect(File).not_to exist(path)

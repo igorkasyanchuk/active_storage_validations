@@ -20,7 +20,7 @@ Claude Code does not auto-attach by glob. Read the matching rule **before** edit
 
 | Path you're about to edit | `cat .cursor/rules/…` |
 |---|---|
-| `lib/active_storage_validations/*_validator.rb`, `lib/active_storage_validations/shared/asv_{active_storageable,attachable,errorable,optionable,symbolizable}.rb`, `lib/active_storage_validations/extensors/asv_marcelable.rb`, `lib/active_storage_validations/form_builder.rb`, `config/locales/**` | `validators.mdc` |
+| `lib/active_storage_validations/*_validator.rb`, `lib/active_storage_validations/shared/asv_{active_storageable,attachable,errorable,optionable,spoofing_protectable,symbolizable}.rb`, `lib/active_storage_validations/extensors/asv_marcelable.rb`, `lib/active_storage_validations/form_builder.rb`, `config/locales/**` | `validators.mdc` |
 | `lib/active_storage_validations/analyzer.rb`, `lib/active_storage_validations/analyzer/**`, `lib/active_storage_validations/asv_{attachable_adapter,tool_check}.rb`, `lib/active_storage_validations/shared/asv_{analyzable,commandable,loggable}.rb`, `lib/active_storage_validations/extensors/asv_blob_metadatable.rb`, `lib/tasks/**` | `analyzers.mdc` |
 | `lib/active_storage_validations/matchers.rb`, `lib/active_storage_validations/matchers/**` | `matchers.mdc` |
 | `spec/**/*.rb` | `spec.mdc` |

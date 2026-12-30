@@ -48,7 +48,7 @@ RSpec.describe "Validating a file that cannot be analyzed" do
       [
         [ :dimension, :media_metadata_missing ],
         [ :duration, :media_metadata_missing ],
-        [ :with_audio, :audio_missing ],
+        [ :with_audio, :media_metadata_missing ],
         [ :processable_file, :file_not_processable ]
       ]
     )

@@ -83,32 +83,20 @@ RSpec.shared_examples "ASVErrorable" do
     let(:attachable) { open_fixture(source_path) }
     let(:expected_filename) { path_filename }
 
-    if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-      before { model.asv_errorable.attach(attachable) }
+    before { model.asv_errorable.attach(attachable) }
 
-      it { is_expected_not_to_be_valid(context: :create) }
-      it { is_expected_to_have_error_options(error_options, context: :create) }
-    else
-      it "raises Rails' attachable error" do
-        expect { model.asv_errorable.attach(attachable) }.to raise_error(ArgumentError, /Could not find or build blob/)
-      end
-    end
+    it { is_expected_not_to_be_valid(context: :create) }
+    it { is_expected_to_have_error_options(error_options, context: :create) }
   end
 
   describe "Pathname object" do
     let(:attachable) { Pathname.new(source_path) }
     let(:expected_filename) { path_filename }
 
-    if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-      before { model.asv_errorable.attach(attachable) }
+    before { model.asv_errorable.attach(attachable) }
 
-      it { is_expected_not_to_be_valid(context: :create) }
-      it { is_expected_to_have_error_options(error_options, context: :create) }
-    else
-      it "raises Rails' attachable error" do
-        expect { model.asv_errorable.attach(attachable) }.to raise_error(ArgumentError, /Could not find or build blob/)
-      end
-    end
+    it { is_expected_not_to_be_valid(context: :create) }
+    it { is_expected_to_have_error_options(error_options, context: :create) }
   end
 
   def uploaded_file_from(hash)

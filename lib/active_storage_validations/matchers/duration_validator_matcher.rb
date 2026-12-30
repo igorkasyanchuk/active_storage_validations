@@ -12,69 +12,53 @@ module ActiveStorageValidations
     class DurationValidatorMatcher < BaseComparisonValidatorMatcher
       include ASVTimeoutable
 
-      def initialize(attribute_name)
-        super
-        initialize_timeoutable
-        @precision = nil
-      end
-
       def precision(value)
         @precision = value
         self
       end
 
-      def matches?(subject)
-        super && is_precision_valid?
-      end
+      private
 
-      def description
+      def base_description
         "validate file duration of :#{@attribute_name}"
       end
 
-      def failure_message
-        message = [ "is expected to validate file duration of :#{@attribute_name}" ]
-        build_failure_message(message)
-        message.join("\n")
+      def describe_value(value)
+        value.is_a?(ActiveSupport::Duration) ? value.inspect : "#{value} seconds"
       end
-
-      private
 
       def failure_message_unit
         "seconds"
       end
 
-      # One unit of the validator's precision (1ms by default): with
-      # `precision: 1` a 1.999s probe is compared as 2.0. A 1-second step made
-      # `less_than(1.second)` probe duration 0, which DurationValidator treats
-      # as missing metadata.
-      def smallest_measurement
-        (10.0**-validator_precision).seconds
-      end
-
-      # The coarsest precision of the attribute's duration validators: under
+      # One unit of the precision (1ms by default): with `precision: 1` a 1.999s
+      # probe is compared as 2.0. A 1-second step would make `less_than(1.second)`
+      # probe duration 0, i.e. missing metadata.
+      #
+      # Without #precision, the coarsest one of the attribute's validators: under
       # `precision: 0`, a probe 1ms off a bound is compared as the bound itself.
-      def validator_precision
-        @precision ||
-          attribute_validators.map { |validator| validator.options.fetch(:precision, DurationValidator::DEFAULT_PRECISION) }.min ||
-          DurationValidator::DEFAULT_PRECISION
-      end
-
-      def is_precision_valid?
-        return true if @precision.nil?
-
-        attribute_validators.any? do |validator|
-          validator.options.fetch(:precision, DurationValidator::DEFAULT_PRECISION) == @precision
-        end
+      def smallest_measurement
+        (10.0**-(@precision || validator_precisions.min || DurationValidator::DEFAULT_PRECISION)).seconds
       end
 
       def lowest_comparable_value
         smallest_measurement
       end
 
-      def mock_value_for(io, duration)
-        Matchers.mock_metadata(io, { duration: duration }) do
-          yield
-        end
+      def precision_description
+        "with precision #{@precision}" if @precision
+      end
+
+      def is_precision_valid?
+        @precision.nil? || validator_precisions.include?(@precision)
+      end
+
+      def validator_precisions
+        attribute_validators.map { |validator| validator.options.fetch(:precision, DurationValidator::DEFAULT_PRECISION) }
+      end
+
+      def mock_value(duration, &block)
+        Matchers.mock_metadata(io, { duration: duration }, &block)
       end
     end
   end

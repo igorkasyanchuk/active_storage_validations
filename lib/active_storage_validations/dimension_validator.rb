@@ -32,18 +32,18 @@ module ActiveStorageValidations
       attachment_missing
     ].freeze
     METADATA_KEYS = %i[width height].freeze
+    DIMENSION_HASH_KEYS = %i[min max in].freeze
 
     def check_validity!
       ensure_at_least_one_validator_option
-      ensure_dimension_in_option_validity
-      ensure_min_max_option_validity
-      ensure_sizes_not_combined_with_dimension
+      ensure_options_validity(options)
+      ensure_min_max_not_combined_with_dimension
     end
 
     def validate_each(record, attribute, _value)
       return if no_attachments_to_validate?(record, attribute)
 
-      validate_changed_files_from_metadata(record, attribute, METADATA_KEYS, process_options(record))
+      validate_files_from_metadata(record, attribute, METADATA_KEYS, process_options(record))
     end
 
     private
@@ -54,202 +54,205 @@ module ActiveStorageValidations
       end
     end
 
-    def ensure_dimension_in_option_validity
+    # Static options are checked at boot. Procs escape check_validity!, so what
+    # they return is checked the same way when they are evaluated. A Proc
+    # returning nil sets no bound.
+    def ensure_options_validity(options, from_proc: false)
+      ensure_dimension_option_validity(options, from_proc)
+      ensure_dimension_in_option_validity(options, from_proc)
+      ensure_min_max_option_validity(options, from_proc)
+    end
+
+    def proc_options?(value = options.slice(*AVAILABLE_CHECKS))
+      case value
+      when Proc then true
+      when Hash then value.values.any? { |nested| proc_options?(nested) }
+      else false
+      end
+    end
+
+    # A misspelled or empty width / height Hash (`{ minimum: 1000 }`, `{}`) would
+    # validate nothing, and a bare Range (`width: 100..200`) be compared as an
+    # exact width.
+    def ensure_dimension_option_validity(options, from_proc)
       %i[width height].each do |dimension|
-        if options[dimension]&.is_a?(Hash) && options[dimension][:in].present?
-          raise ArgumentError, "{ #{dimension}: { in: value } } value must be a Range (min..max)" if !options[dimension][:in].is_a?(Range) && !options[dimension][:in].is_a?(Proc)
+        next unless options.key?(dimension)
+
+        value = options[dimension]
+        next if pixels?(value, from_proc)
+
+        unless value.is_a?(Hash)
+          raise ArgumentError, "{ #{dimension}: value } value must be an Integer, a Proc or a Hash with :min, :max or :in (e.g. #{dimension}: { in: 100..200 })#{proc_result_message(value, from_proc)}"
         end
+
+        ensure_dimension_hash_validity(dimension, value, from_proc)
       end
     end
 
-    def ensure_min_max_option_validity
+    def proc_result_message(value, from_proc)
+      " (got #{value.inspect} from a Proc)" if from_proc
+    end
+
+    def ensure_dimension_hash_validity(dimension, value, from_proc = false)
+      if value.empty? || (hash_option_keys(value) - DIMENSION_HASH_KEYS).any?
+        raise ArgumentError, "{ #{dimension}: { … } } only accepts :min, :max and :in (got #{value.keys.inspect})"
+      end
+
+      if value.key?(:in) && (value.key?(:min) || value.key?(:max))
+        raise ArgumentError, "{ #{dimension}: { in: } } cannot be combined with :min / :max"
+      end
+
       %i[min max].each do |bound|
-        next if options[bound].nil? || options[bound].is_a?(Proc)
+        next if !value.key?(bound) || pixels?(value[bound], from_proc)
 
-        ensure_size_validity(bound, options[bound])
+        raise ArgumentError, "{ #{dimension}: { #{bound}: value } } value must be an Integer or a Proc#{proc_result_message(value[bound], from_proc)}"
       end
     end
 
-    # `min: { width: 800, height: 600 }`, both sides required, or the deprecated
-    # Range (`min: 800..600`), which reads as "between 800 and 600".
-    # A side returned by a Proc may be nil: no bound.
-    def ensure_size_validity(bound, value, from_proc: false)
-      return deprecate_range(bound, value) if value.is_a?(Range)
-      return if value.is_a?(Hash) && value.size == 2 && value.key?(:width) && value.key?(:height) &&
-        value.values.all? { |side| side.is_a?(Numeric) || side.is_a?(Proc) || (side.nil? && from_proc) }
-
-      raise ArgumentError, "{ #{bound}: value } value must be a Hash with :width and :height, Integers or Procs (e.g. #{bound}: { width: 800, height: 600 }), got #{value.inspect}"
+    # A HashWithIndifferentAccess stores String keys but answers [:min]; a plain
+    # Hash with String keys does not, so it must keep raising.
+    def hash_option_keys(value)
+      value.is_a?(ActiveSupport::HashWithIndifferentAccess) ? value.keys.map(&:to_sym) : value.keys
     end
 
-    # The bounds of :min / :max overwrite the :width / :height ones. The
-    # deprecated Range form keeps loading with both, as in 4.1.
-    def ensure_sizes_not_combined_with_dimension
-      return unless %i[min max].any? { |bound| options[bound].is_a?(Hash) }
+    def pixels?(value, from_proc)
+      value.is_a?(Numeric) || value.is_a?(Proc) || (value.nil? && from_proc)
+    end
+
+    def ensure_dimension_in_option_validity(options, from_proc)
+      %i[width height].each do |dimension|
+        next unless options[dimension].is_a?(Hash) && options[dimension].key?(:in)
+
+        in_option = options[dimension][:in]
+        next if in_option.nil? && from_proc
+
+        unless numeric_range?(in_option) || in_option.is_a?(Proc)
+          raise ArgumentError, "{ #{dimension}: { in: value } } value must be a Range (min..max)#{proc_result_message(in_option, from_proc)}"
+        end
+
+        # A Proc may return a one-sided range, as for comparison validators.
+        next if from_proc || in_option.is_a?(Proc) || (in_option.begin && in_option.end)
+
+        raise ArgumentError, "{ #{dimension}: { in: } } value must be a Range with both bounds (use #{dimension}: { min: } or #{dimension}: { max: } for a single bound)"
+      end
+    end
+
+    # `min: { width: 800, height: 600 }`: a size, both sides required. A Range
+    # (`min: 800..600`) was the 4.x form.
+    def ensure_min_max_option_validity(options, from_proc)
+      %i[min max].each do |bound|
+        next unless options.key?(bound)
+
+        value = options[bound]
+        next if value.is_a?(Proc) || (value.nil? && from_proc)
+
+        if value.is_a?(Range) && value.begin && value.end
+          raise ArgumentError, "The Range form of the dimension :#{bound} option (#{attributes.map(&:inspect).join(", ")}) was removed in active_storage_validations 5.0. " \
+            "Use #{bound}: { width: #{value.begin}, height: #{value.end} } instead."
+        end
+
+        next if value.is_a?(Hash) && value.size == 2 && (METADATA_KEYS - hash_option_keys(value)).empty? && value.values.all? { |side| pixels?(side, from_proc) }
+
+        raise ArgumentError, "{ #{bound}: value } value must be a Hash with :width and :height, Integers or Procs (e.g. #{bound}: { width: 800, height: 600 })#{proc_result_message(value, from_proc)}"
+      end
+    end
+
+    # One rule on the whole image, or one on each dimension. 4.x silently dropped
+    # a bound when a validator had both.
+    def ensure_min_max_not_combined_with_dimension
+      return unless %i[min max].any? { |bound| options.key?(bound) }
       return unless %i[width height].any? { |dimension| options.key?(dimension) }
 
       raise ArgumentError, "{ min: } / { max: } cannot be combined with :width / :height (use width: { min:, max: } and height: { min:, max: } instead)"
     end
 
-    def deprecate_range(bound, range)
-      ActiveStorageValidations.deprecator.warn(
-        "The Range form of the dimension :#{bound} option (#{attributes.map(&:inspect).join(", ")}) is deprecated and will be removed in active_storage_validations 5.0. " \
-        "Use #{bound}: { width: #{range.begin.inspect}, height: #{range.end.inspect} } instead."
-      )
+    # Pixel bounds only: a String range (`"100".."200"`) compared nothing.
+    def numeric_range?(value)
+      value.is_a?(Range) && [ value.begin, value.end ].compact.all?(Numeric)
     end
 
-    def is_valid?(record, attribute, file, metadata, flat_options)
+    def validate_file(record, attribute, file, metadata, flat_options)
+      return add_media_metadata_missing_error(record, attribute, file) unless valid_metadata?(metadata)
+
       errors_options = initialize_error_options(options, file)
-
-      return add_media_metadata_missing_error(record, attribute, file, errors_options) unless valid_metadata?(metadata)
-
-      if min_max_validation?(flat_options)
-        validate_min_max(record, attribute, metadata, flat_options, errors_options)
-      else
-        validate_width_height(record, attribute, metadata, flat_options, errors_options)
-      end
+      validate_sizes(record, attribute, metadata, flat_options, errors_options)
+      validate_dimensions(record, attribute, metadata, flat_options, errors_options)
     end
 
     def valid_metadata?(metadata)
       metadata[:width].to_i > 0 && metadata[:height].to_i > 0
     end
 
-    def min_max_validation?(flat_options)
-      bound_present?(flat_options, :min) || bound_present?(flat_options, :max)
+    # { min: { width:, height: } } options: one error for the image, whichever
+    # side breaks the bound. It carries both sides as :width / :height.
+    def validate_sizes(record, attribute, metadata, flat_options, errors_options)
+      %i[min max].each do |bound|
+        next unless bound_present?(flat_options, bound)
+
+        size = flat_options[bound]
+        next if %i[width height].none? { |dimension| out_of_bound?(bound, metadata[dimension], size[dimension]) }
+
+        add_error(record, attribute, :"dimension_#{bound}_not_included_in", **errors_options, width: size[:width], height: size[:height])
+      end
     end
 
-    # { min: { width:, height: }, max: { … } } options: one error per violated bound,
-    # reported on both dimensions (:width / :height) at once.
-    def validate_min_max(record, attribute, metadata, flat_options, errors_options)
-      %i[min max].map { |bound| validate_bound(bound, record, attribute, metadata, flat_options, errors_options) }.all?
+    def validate_dimensions(record, attribute, metadata, flat_options, errors_options)
+      %i[width height].each do |dimension|
+        next unless bound_present?(flat_options, dimension)
+
+        option = flat_options[dimension]
+        if !option.is_a?(Hash)
+          validate_exact(record, attribute, dimension, metadata[dimension], option, errors_options)
+        elsif bound_present?(option, :in)
+          validate_in(record, attribute, dimension, metadata[dimension], option[:in], errors_options)
+        else
+          validate_min_max(record, attribute, dimension, metadata[dimension], option, errors_options)
+        end
+      end
     end
 
-    def validate_bound(bound, record, attribute, metadata, flat_options, errors_options)
-      return true unless invalid_bound?(bound, flat_options, metadata)
+    def validate_exact(record, attribute, dimension, value, expected, errors_options)
+      return if value == expected
 
-      add_error(record, attribute, :"dimension_#{bound}_not_included_in",
-        **errors_options, width: flat_options[:width][bound], height: flat_options[:height][bound])
-      false
+      add_error(record, attribute, :"dimension_#{dimension}_not_equal_to", **errors_options, length: expected)
     end
 
-    def invalid_bound?(bound, flat_options, metadata)
-      return false unless bound_present?(flat_options, bound)
+    # A Proc may return a one-sided range: Range#min / #max would raise.
+    def validate_in(record, attribute, dimension, value, range, errors_options)
+      return if range.include?(value)
 
-      %i[width height].any? { |dimension| invalid_dimension_bound?(bound, dimension, flat_options, metadata) }
+      add_error(record, attribute, :"dimension_#{dimension}_not_included_in",
+        **errors_options, min: range.begin, max: last_included_range_end(range))
     end
 
     # { width: { min:, max: } } options: the error names the dimension and
     # carries the violated bound as :length.
-    def validate_dimension_min_max(record, attribute, dimension, metadata, flat_options, errors_options)
-      %i[min max].each do |bound|
-        validate_dimension_bound(bound, record, attribute, dimension, metadata, flat_options, errors_options)
+    def validate_min_max(record, attribute, dimension, value, bounds, errors_options)
+      { min: :not_greater_than_or_equal_to, max: :not_less_than_or_equal_to }.each do |bound, error_type|
+        next unless out_of_bound?(bound, value, bounds[bound])
+
+        add_error(record, attribute, :"dimension_#{dimension}_#{error_type}", **errors_options, length: bounds[bound])
       end
-    end
-
-    def validate_dimension_bound(bound, record, attribute, dimension, metadata, flat_options, errors_options)
-      return true unless invalid_dimension_bound?(bound, dimension, flat_options, metadata)
-
-      error_type = bound == :min ? :not_greater_than_or_equal_to : :not_less_than_or_equal_to
-      add_error(record, attribute, :"dimension_#{dimension}_#{error_type}", **errors_options, length: flat_options[dimension][bound])
-      false
-    end
-
-    def invalid_dimension_bound?(bound, dimension, flat_options, metadata)
-      limit = dimension_limit(flat_options, dimension, bound)
-      return false if limit.nil?
-
-      bound == :min ? metadata[dimension] < limit : metadata[dimension] > limit
     end
 
     # Integer 0 is a real bound (`width: { max: 0 }`). Truthiness would skip it.
-    def dimension_limit(flat_options, dimension, bound)
-      limits = flat_options[dimension]
-      return unless limits.is_a?(Hash) && bound_present?(limits, bound)
+    def out_of_bound?(bound, value, limit)
+      return false if limit.nil?
 
-      limits[bound]
+      bound == :min ? value < limit : value > limit
     end
 
-    def validate_width_height(record, attribute, metadata, flat_options, errors_options)
-      %i[width height].each do |dimension|
-        next unless bound_present?(flat_options, dimension)
-
-        if flat_options[dimension].is_a?(Hash)
-          validate_range(record, attribute, dimension, metadata, flat_options, errors_options)
-        else
-          validate_exact(record, attribute, dimension, metadata, flat_options, errors_options)
-        end
-      end
-    end
-
-    def validate_range(record, attribute, dimension, metadata, flat_options, errors_options)
-      if in_option_used?(flat_options, dimension)
-        return false unless validate_in(record, attribute, dimension, metadata, flat_options, errors_options)
-      else
-        return false unless validate_dimension_min_max(record, attribute, dimension, metadata, flat_options, errors_options)
-      end
-
-      true
-    end
-
-    def validate_in(record, attribute, dimension, metadata, flat_options, errors_options)
-      if outside_range?(metadata[dimension], flat_options[dimension])
-        add_range_error(record, attribute, dimension, flat_options, errors_options)
-        false
-      else
-        true
-      end
-    end
-
-    def in_option_used?(flat_options, dimension)
-      bound_present?(flat_options[dimension], :in)
-    end
-
-    def outside_range?(value, options)
-      value < options[:min] || value > options[:max]
-    end
-
-    def add_range_error(record, attribute, dimension, flat_options, errors_options)
-      add_error(record, attribute, :"dimension_#{dimension}_not_included_in",
-        **errors_options, min: flat_options[dimension][:min], max: flat_options[dimension][:max])
-    end
-
-    def validate_exact(record, attribute, dimension, metadata, flat_options, errors_options)
-      if metadata[dimension] != flat_options[dimension]
-        add_error(record, attribute, :"dimension_#{dimension}_not_equal_to", **errors_options, length: flat_options[dimension])
-        false
-      else
-        true
-      end
+    # `%{width}` / `%{height}` / `%{min}` / `%{max}` are also the values of
+    # some dimension errors: blank them in a custom message, like any other
+    # value an error does not carry.
+    def raw_option_placeholders
+      CONFIGURATION_OPTIONS
     end
 
     def process_options(record)
-      flat_options = set_flat_options(record)
-
-      %i[width height].each do |dimension|
-        if flat_options[dimension].is_a?(Hash)
-          # A width / height Proc returns the caller's own Hash (maybe a frozen
-          # constant): copy it before adding the flattened :min / :max bounds.
-          flat_options[dimension] = flat_options[dimension].dup
-          if bound_present?(flat_options[dimension], :in)
-            range = flat_options[dimension][:in]
-            flat_options[dimension][:min], flat_options[dimension][:max] = range.min, range.max
-          end
-        end
+      set_flat_options(record).tap do |flat_options|
+        ensure_options_validity(flat_options, from_proc: true) if proc_options?
       end
-
-      %i[min max].each do |bound|
-        if bound_present?(flat_options, bound)
-          size = flat_options[bound]
-          # Static options are checked at boot, a Proc's result is not.
-          ensure_size_validity(bound, size, from_proc: true) if options[bound].is_a?(Proc)
-          width, height = size.is_a?(Range) ? [ size.first, size.last ] : size.values_at(:width, :height)
-          flat_options[:width] ||= {}
-          flat_options[:height] ||= {}
-          flat_options[:width][bound] = width
-          flat_options[:height][bound] = height
-        end
-      end
-
-      flat_options
     end
   end
 end

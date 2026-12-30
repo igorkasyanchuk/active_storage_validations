@@ -9,30 +9,22 @@ module ActiveStorageValidations
     end
 
     class SizeValidatorMatcher < BaseComparisonValidatorMatcher
-      def description
+      private
+
+      def base_description
         "validate file size of :#{@attribute_name}"
       end
 
-      def failure_message
-        message = [ "is expected to validate file size of :#{@attribute_name}" ]
-        build_failure_message(message)
-        message.join("\n")
+      def describe_value(value)
+        ActiveSupport::NumberHelper.number_to_human_size(value)
       end
-
-      private
 
       def failure_message_unit
         "bytes"
       end
 
-      def smallest_measurement
-        1.byte
-      end
-
-      def mock_value_for(io, size)
-        Matchers.stub_method(io, :size, size) do
-          yield
-        end
+      def mock_value(size, &block)
+        Matchers.stub_method(io, :size, size, &block)
       end
     end
   end

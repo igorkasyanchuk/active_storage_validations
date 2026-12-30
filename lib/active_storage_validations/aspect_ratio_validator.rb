@@ -21,7 +21,7 @@ module ActiveStorageValidations
     # ISO 216 paper sizes (A4, A3, …) share a 1:√2 ratio, which no `is_x_y`
     # can express exactly.
     A_SERIES_ASPECT_RATIOS = %i[a_series a_series_portrait a_series_landscape].freeze
-    ASPECT_RATIO_REGEX = /is_([1-9]\d*)_([1-9]\d*)/
+    ASPECT_RATIO_REGEX = /\Ais_([1-9]\d*)_([1-9]\d*)\z/
     ERROR_TYPES = %i[
       aspect_ratio_not_square
       aspect_ratio_not_portrait
@@ -33,7 +33,6 @@ module ActiveStorageValidations
     ].freeze
     METADATA_KEYS = %i[width height].freeze
     RATIO_PRECISION = 3
-    PRECISION = RATIO_PRECISION # 4.1 name, kept for compatibility
 
     def check_validity!
       ensure_at_least_one_validator_option
@@ -43,10 +42,8 @@ module ActiveStorageValidations
     def validate_each(record, attribute, _value)
       return if no_attachments_to_validate?(record, attribute)
 
-      aspect_ratios = authorized_aspect_ratios(record)
-      return if aspect_ratios.empty?
-
-      validate_changed_files_from_metadata(record, attribute, METADATA_KEYS, aspect_ratios)
+      # An empty list fails closed (aspect_ratio_invalid) rather than skipping.
+      validate_files_from_metadata(record, attribute, METADATA_KEYS, authorized_aspect_ratios(record))
     end
 
     private
@@ -64,34 +61,28 @@ module ActiveStorageValidations
       aspect_ratios
     end
 
-    def is_valid?(record, attribute, attachable, metadata, aspect_ratios)
-      media_metadata_present?(record, attribute, attachable, metadata, aspect_ratios) &&
-        authorized_aspect_ratio?(record, attribute, attachable, metadata, aspect_ratios)
+    def validate_file(record, attribute, attachable, metadata, aspect_ratios)
+      unless metadata[:width].to_i > 0 && metadata[:height].to_i > 0
+        return add_media_metadata_missing_error(record, attribute, attachable, aspect_ratios)
+      end
+      return if aspect_ratios.any? { |aspect_ratio| matching_aspect_ratio?(aspect_ratio, metadata) }
+
+      add_error(record, attribute, aspect_ratio_error_mapping(aspect_ratios),
+        **file_error_options(attachable, aspect_ratios), width: metadata[:width], height: metadata[:height])
     end
 
-    def authorized_aspect_ratio?(record, attribute, attachable, metadata, aspect_ratios)
-      attachable_aspect_ratio_is_authorized = aspect_ratios.any? do |authorized_aspect_ratio|
-        case authorized_aspect_ratio
-        when :square then valid_square_aspect_ratio?(metadata)
-        when :portrait then valid_portrait_aspect_ratio?(metadata)
-        when :landscape then valid_landscape_aspect_ratio?(metadata)
-        when *A_SERIES_ASPECT_RATIOS then valid_a_series_aspect_ratio?(authorized_aspect_ratio, metadata)
-        when ASPECT_RATIO_REGEX then valid_regex_aspect_ratio?(authorized_aspect_ratio, metadata)
-        end
+    def matching_aspect_ratio?(aspect_ratio, metadata)
+      case aspect_ratio
+      when :square then metadata[:width] == metadata[:height]
+      when :portrait then metadata[:width] < metadata[:height]
+      when :landscape then metadata[:width] > metadata[:height]
+      when *A_SERIES_ASPECT_RATIOS then valid_a_series_aspect_ratio?(aspect_ratio, metadata)
+      when ASPECT_RATIO_REGEX then valid_regex_aspect_ratio?(aspect_ratio, metadata)
       end
-
-      return true if attachable_aspect_ratio_is_authorized
-
-      errors_options = initialize_and_populate_error_options(options, attachable, aspect_ratios)
-      errors_options[:width] = metadata[:width]
-      errors_options[:height] = metadata[:height]
-      error_type = aspect_ratio_error_mapping(aspect_ratios)
-      add_error(record, attribute, error_type, **errors_options)
-      false
     end
 
     def aspect_ratio_error_mapping(aspect_ratios)
-      return :aspect_ratio_invalid if aspect_ratios.many?
+      return :aspect_ratio_invalid if aspect_ratios.empty? || aspect_ratios.many?
 
       aspect_ratio = aspect_ratios.first
       NAMED_ASPECT_RATIOS.include?(aspect_ratio) ? :"aspect_ratio_not_#{aspect_ratio}" : :aspect_ratio_not_x_y
@@ -100,36 +91,12 @@ module ActiveStorageValidations
     # A custom message may show the authorized ratios
     # (`message: "must be %{authorized_aspect_ratios}"`) for a file that
     # cannot be analyzed too.
-    def media_metadata_present?(record, attribute, attachable, metadata, aspect_ratios)
-      return true if metadata[:width].to_i > 0 && metadata[:height].to_i > 0
-
-      add_media_metadata_missing_error(record, attribute, attachable, initialize_and_populate_error_options(options, attachable, aspect_ratios))
-      false
-    end
-
-    def initialize_and_populate_error_options(options, attachable, aspect_ratios)
-      errors_options = initialize_error_options(options, attachable)
-      errors_options[:authorized_aspect_ratios] = string_aspect_ratios(aspect_ratios)
-      errors_options
-    end
-
-    def valid_square_aspect_ratio?(metadata)
-      metadata[:width] == metadata[:height]
-    end
-
-    def valid_portrait_aspect_ratio?(metadata)
-      metadata[:width] < metadata[:height]
-    end
-
-    def valid_landscape_aspect_ratio?(metadata)
-      metadata[:width] > metadata[:height]
+    def file_error_options(attachable, aspect_ratios)
+      super.merge(authorized_aspect_ratios: string_aspect_ratios(aspect_ratios))
     end
 
     def valid_a_series_aspect_ratio?(aspect_ratio, metadata)
-      width = metadata[:width].to_i
-      height = metadata[:height].to_i
-      return false unless width.positive? && height.positive?
-
+      width, height = metadata.values_at(:width, :height)
       portrait = matching_ratio?(width, height, 1, Math.sqrt(2))
       landscape = matching_ratio?(width, height, Math.sqrt(2), 1)
       case aspect_ratio
@@ -140,12 +107,7 @@ module ActiveStorageValidations
     end
 
     def valid_regex_aspect_ratio?(aspect_ratio, metadata)
-      x, y = ratio_components(aspect_ratio)
-      width = metadata[:width].to_i
-      height = metadata[:height].to_i
-      return false unless x.positive? && y.positive? && width.positive? && height.positive?
-
-      matching_ratio?(width, height, x, y)
+      matching_ratio?(*metadata.values_at(:width, :height), *ratio_components(aspect_ratio))
     end
 
     def ratio_components(aspect_ratio)
@@ -154,16 +116,14 @@ module ActiveStorageValidations
     end
 
     # The file matches x:y when either:
-    # - both ratios are equal once rounded to RATIO_PRECISION decimals, the
-    #   4.x rule, which leaves a few pixels of slack on large images
-    #   (2200×1237, 4032×3025), or
+    # - both ratios are equal once rounded to RATIO_PRECISION decimals, which
+    #   leaves a few pixels of slack on large images (2200×1237, 4032×3025), or
     # - one side is within a pixel of the other one scaled to x:y, i.e. its
     #   floor or ceil, so common sizes such as 1366×768 (1366 × 9 / 16 =
     #   768.375) and 854×480 match 16:9.
-    # Strictly under a pixel: a `<= 1` margin was far too loose on small
-    # images (2×2 matched 1:2, 100×2 matched 100:1). And only for images at
-    # least x×y: below that, a pixel is coarser than the ratio (4×3, 2×1 and
-    # 1×1 all matched 16:9).
+    # Strictly under a pixel: a `<= 1` margin is far too loose on small images
+    # (2×2 would match 1:2). And only for images at least x×y: below that, a
+    # pixel is coarser than the ratio (4×3 and 1×1 would match 16:9).
     def matching_ratio?(width, height, x, y)
       return true if (width.to_f / height).round(RATIO_PRECISION) == (x.to_f / y).round(RATIO_PRECISION)
       return false if width < x || height < y
@@ -180,9 +140,10 @@ module ActiveStorageValidations
     # Procs (top-level or nested in the list) are checked when they are
     # evaluated, see #authorized_aspect_ratios.
     def ensure_aspect_ratio_validity
-      return true if options[:with]&.is_a?(Proc) || options[:in]&.is_a?(Proc)
+      ratios = authorized_aspect_ratios_from_options(options).compact
+      raise ArgumentError, "You must pass at least one aspect ratio to the validator" if ratios.empty?
 
-      ensure_aspect_ratios_validity(authorized_aspect_ratios_from_options(options).compact.grep_v(Proc))
+      ensure_aspect_ratios_validity(ratios.grep_v(Proc))
     end
 
     def ensure_aspect_ratios_validity(aspect_ratios)

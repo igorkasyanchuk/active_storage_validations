@@ -24,8 +24,7 @@ module ActiveStorageValidations
       return if attachments_present?(record, attribute) &&
                 will_have_attachments_after_save?(record, attribute)
 
-      errors_options = initialize_error_options(options)
-      add_error(record, attribute, ERROR_TYPES.first, **errors_options)
+      add_error(record, attribute, :blank, **initialize_error_options(options))
     end
   end
 end

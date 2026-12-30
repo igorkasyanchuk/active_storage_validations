@@ -5,6 +5,7 @@ require_relative "shared/asv_analyzable"
 require_relative "shared/asv_attachable"
 require_relative "shared/asv_errorable"
 require_relative "shared/asv_optionable"
+require_relative "shared/asv_spoofing_protectable"
 require_relative "shared/asv_symbolizable"
 
 module ActiveStorageValidations
@@ -14,16 +15,16 @@ module ActiveStorageValidations
     include ASVAttachable
     include ASVErrorable
     include ASVOptionable
+    include ASVSpoofingProtectable
     include ASVSymbolizable
 
     AVAILABLE_CHECKS = %i[with in].freeze
-    AVAILABLE_SPOOFING_PROTECTION_VALUES = [ true, false, :file, :magika ].freeze
     ERROR_TYPES = %i[
       content_type_invalid
       content_type_spoofed
+      content_type_analysis_failed
       attachment_missing
     ].freeze
-    METADATA_KEYS = %i[content_type].freeze
 
     # Marcel lists a rarer extension first for some common types: messages
     # read "MPGA" for an MP3, "QT" for a MOV, "MP4A" for an M4A.
@@ -45,7 +46,9 @@ module ActiveStorageValidations
     def check_validity!
       ensure_exactly_one_validator_option
       unless options[:with].is_a?(Proc) || options[:in].is_a?(Proc)
-        ensure_content_types_validity(static_content_types.grep_v(Proc))
+        types = static_content_types
+        ensure_content_types_present!(types)
+        ensure_content_types_validity(types.grep_v(Proc))
       end
       ensure_spoofing_protection_validity
     end
@@ -54,11 +57,9 @@ module ActiveStorageValidations
       return if no_attachments_to_validate?(record, attribute)
 
       authorized_content_types, written_content_types = authorized_content_types_from_options(record)
-      return if authorized_content_types.empty?
-
       attachables_and_blobs(record, attribute).each do |attachable, blob|
         context = Context.new(authorized_content_types, blob.content_type, blob.filename.to_s, written_content_types)
-        is_valid?(record, attribute, attachable, blob, context)
+        validate_file(record, attribute, attachable, blob, context)
       end
     end
 
@@ -74,9 +75,8 @@ module ActiveStorageValidations
       # message.
       ensure_content_types_validity(content_types) if proc_content_types?
 
-      # `[:jpg, :jpeg]` is one type: the message listed it twice ("JPG, JPG"),
-      # and counted two, so it read "types are".
-      authorized = content_types.map do |type|
+      # `[:jpg, :jpeg]` is one type, listed and counted once in the message.
+      authorized = content_types.filter_map do |type|
         case type
         when WILDCARD_CONTENT_TYPE then type.to_s
         when String, Symbol then authorized_marcel_content_type(type.to_s)
@@ -87,10 +87,9 @@ module ActiveStorageValidations
       [ authorized, written_mime_content_types(content_types) ]
     end
 
-    # An alias rule ("audio/x-aac") resolves to its canonical type
-    # ("audio/aac"), which an upload declared with the alias and no extension
-    # (JS FormData, MediaRecorder) still does not resolve to: 4.1 compared the
-    # rule as written, so it is accepted as written too.
+    # An alias rule ("audio/x-aac") resolves to its canonical type ("audio/aac"),
+    # which an upload declared with the alias and no extension (JS FormData,
+    # MediaRecorder) does not resolve to: the rule is accepted as written too.
     def written_mime_content_types(content_types)
       content_types.filter_map do |type|
         next unless type.is_a?(String) || type.is_a?(Symbol)
@@ -113,141 +112,39 @@ module ActiveStorageValidations
       (Marcel::TYPE_EXTS[content_type] || Marcel::TYPE_EXTS[canonical_marcel_content_type(content_type)])&.first
     end
 
-    # Check if the provided content_type is authorized and not spoofed against
-    # the file io.
-    def is_valid?(record, attribute, attachable, blob, context)
-      authorized_content_type?(record, attribute, attachable, context) &&
-        not_spoofing_content_type?(record, attribute, attachable, blob, context)
+    # The type must be authorized, and not spoofed against the file io.
+    def validate_file(record, attribute, attachable, blob, context)
+      if !authorized_content_type?(context)
+        add_error(record, attribute, :content_type_invalid, **file_error_options(attachable, context))
+      elsif enable_spoofing_protection?
+        validate_not_spoofed(record, attribute, attachable, blob, context)
+      end
     end
 
-    def authorized_content_type?(record, attribute, attachable, context)
-      attachable_content_type_is_authorized = context.authorized_content_types.any? do |authorized_content_type|
-        case authorized_content_type
-        when WILDCARD_CONTENT_TYPE
-          marcel_attachable_content_type(context).to_s.start_with?(authorized_content_type.delete_suffix("*"))
-        when String then authorized_content_type == marcel_attachable_content_type(context)
-        when Regexp then authorized_content_type.match?(marcel_attachable_content_type(context).to_s)
+    def authorized_content_type?(context)
+      content_type = marcel_attachable_content_type(context)
+
+      Array(context.written_content_types).include?(content_type) ||
+        context.authorized_content_types.any? do |authorized_content_type|
+          case authorized_content_type
+          when WILDCARD_CONTENT_TYPE then content_type.to_s.start_with?(authorized_content_type.delete_suffix("*"))
+          when String then authorized_content_type == content_type
+          when Regexp then authorized_content_type.match?(content_type.to_s)
+          end
         end
-      end
-      attachable_content_type_is_authorized ||= Array(context.written_content_types).include?(marcel_attachable_content_type(context))
-
-      return true if attachable_content_type_is_authorized
-
-      add_content_type_invalid_error(record, attribute, attachable, context)
     end
 
     def marcel_attachable_content_type(context)
       Marcel::MimeType.for(declared_type: context.content_type, name: context.filename)
     end
 
-    def not_spoofing_content_type?(record, attribute, attachable, blob, context)
-      return true unless enable_spoofing_protection?
-
-      detected_content_type = begin
-        metadata_for(blob, attachable, METADATA_KEYS)&.fetch(:content_type, nil)
-      rescue ActiveStorage::FileNotFoundError
-        add_attachment_missing_error(record, attribute, attachable)
-        return false
-      end
-
-      if content_type_mismatch?(marcel_attachable_content_type(context), detected_content_type)
-        add_content_type_spoofed_error(record, attribute, attachable, context, detected_content_type)
-      else
-        true
-      end
-    end
-
-    def enable_spoofing_protection?
-      spoofing_protection_backend.present?
-    end
-
-    # +true+ and +:file+ both select the UNIX +file+ CLI; +:magika+ selects Magika.
-    def spoofing_protection_backend
-      case options[:spoofing_protection]
-      when true, :file then :file
-      when :magika then :magika
-      end
-    end
-
-    def ensure_spoofing_protection_validity
-      return unless options.key?(:spoofing_protection)
-      return if AVAILABLE_SPOOFING_PROTECTION_VALUES.include?(options[:spoofing_protection])
-
-      raise ArgumentError, <<~ERROR_MESSAGE
-        Unknown spoofing_protection option: #{options[:spoofing_protection].inspect}.
-        Allowed values: #{AVAILABLE_SPOOFING_PROTECTION_VALUES.map(&:inspect).join(", ")}
-      ERROR_MESSAGE
-    end
-
-    # Compare the Marcel-resolved type (declared type + filename fallback), not
-    # the raw blob content_type. A blank declared type still authorizes via
-    # filename; spoofing must use the same resolved type or it would skip the
-    # sniffer comparison.
-    def content_type_mismatch?(attachable_content_type, detected_content_type)
-      attachable_content_type.present? &&
-        !content_types_intersect?(attachable_content_type, detected_content_type)
-    end
-
-    def content_types_intersect?(attachable_content_type, detected_content_type)
-      enlarged_content_type(content_type_without_parameters(attachable_content_type)).intersect?(
-        enlarged_content_type(content_type_without_parameters(detected_content_type))
+    def file_error_options(attachable, context)
+      super.merge(
+        content_type: context.content_type,
+        human_content_type: content_type_to_human_format(context.content_type),
+        authorized_human_content_types: content_type_to_human_format(context.authorized_content_types),
+        count: context.authorized_content_types.size
       )
-    end
-
-    def enlarged_content_type(content_type)
-      related = related_marcel_content_types(content_type)
-      [
-        content_type,
-        *related,
-        *parent_content_types(content_type),
-        *related.flat_map { |type| parent_content_types(type) }
-      ].compact.uniq
-    end
-
-    # Marcel 2 (Rails 8.2+) stores `text/xml`, `audio/x-m4a`, `audio/x-aac`, …
-    # as aliases of a canonical type. `MimeType.extend` on an alias updates the
-    # canonical entry, so spoofing must treat alias and canonical as the same
-    # family. Marcel 1 has no TYPE_ALIASES; parent links in asv_marcelable cover it.
-    def related_marcel_content_types(content_type)
-      return [] unless defined?(Marcel::TYPE_ALIASES)
-
-      canonical = canonical_marcel_content_type(content_type)
-      aliases = Marcel::TYPE_ALIASES.each_key.select { |type| Marcel::TYPE_ALIASES[type] == canonical }
-      [ canonical, *aliases ]
-    end
-
-    def canonical_marcel_content_type(content_type)
-      type = content_type_without_parameters(content_type)
-      return type unless defined?(Marcel::TYPE_ALIASES)
-
-      Marcel::TYPE_ALIASES.fetch(type, type)
-    end
-
-    def parent_content_types(content_type)
-      Marcel::TYPE_PARENTS[content_type] || []
-    end
-
-    def add_content_type_invalid_error(record, attribute, attachable, context)
-      errors_options = initialize_and_populate_error_options(options, attachable, context)
-      add_error(record, attribute, ERROR_TYPES.first, **errors_options)
-      false
-    end
-
-    def add_content_type_spoofed_error(record, attribute, attachable, context, detected_content_type)
-      errors_options = initialize_and_populate_error_options(options, attachable, context)
-      errors_options[:detected_content_type] = detected_content_type
-      errors_options[:detected_human_content_type] = content_type_to_human_format(detected_content_type)
-      add_error(record, attribute, ERROR_TYPES.second, **errors_options)
-      false
-    end
-
-    def initialize_and_populate_error_options(options, attachable, context)
-      errors_options = initialize_error_options(options, attachable)
-      errors_options[:content_type] = context.content_type
-      errors_options[:human_content_type] = content_type_to_human_format(context.content_type)
-      errors_options[:authorized_human_content_types] = content_type_to_human_format(context.authorized_content_types)
-      errors_options[:count] = context.authorized_content_types.size
-      errors_options
     end
 
     def content_type_to_human_format(content_type)
@@ -287,17 +184,31 @@ module ActiveStorageValidations
       static_content_types.any?(Proc)
     end
 
-    # Flattened like the authorized list (#authorized_content_types_from_options):
-    # an entry of a nested static list (`[%i[png gif], :pdf]`) escaped the boot
-    # check, so a typo in it loaded and was silently never matched.
+    # Flattened like the authorized list
+    # (#authorized_content_types_from_options): the entries of a nested static
+    # list (`[%i[png gif], :pdf]`) are checked at boot too.
     def static_content_types
-      (Array(options[:with]) + Array(options[:in])).flatten
+      (Array(options[:with]) + Array(options[:in])).flatten.compact
+    end
+
+    def ensure_content_types_present!(content_types)
+      return unless content_types.empty?
+
+      raise ArgumentError, "You must pass at least one content type to the validator"
     end
 
     def ensure_content_types_validity(content_types)
       content_types.each do |content_type|
+        ensure_content_type_class!(content_type)
         raise ArgumentError, invalid_content_type_option_message(content_type) if invalid_option?(content_type)
       end
+    end
+
+    # Anything else (`Mime[:png]`, an Integer) matches no file.
+    def ensure_content_type_class!(content_type)
+      return if content_type.is_a?(String) || content_type.is_a?(Symbol) || content_type.is_a?(Regexp)
+
+      raise ArgumentError, "You must pass content types as Strings, Symbols or Regexps (got #{content_type.inspect}, use #{content_type.to_s.inspect} instead)"
     end
 
     def invalid_content_type_option_message(content_type)

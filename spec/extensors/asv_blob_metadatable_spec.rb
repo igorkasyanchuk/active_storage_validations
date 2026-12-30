@@ -13,11 +13,7 @@ RSpec.describe ActiveStorageValidations::ASVBlobMetadatable do
 
   describe "#merge_into_active_storage_validations_metadata" do
     before do
-      if Rails.gem_version >= Gem::Version.new("7.0.0.rc1")
-        blob.custom_metadata = { "asv_duration" => "1.0", "asv_width" => "100" }
-      else
-        blob.metadata[:custom] = { "asv_duration" => "1.0", "asv_width" => "100" }
-      end
+      blob.custom_metadata = { "asv_duration" => "1.0", "asv_width" => "100" }
     end
 
     it "adds our gem's setter method to ActiveStorage::Blob custom metadata" do
@@ -25,11 +21,7 @@ RSpec.describe ActiveStorageValidations::ASVBlobMetadatable do
 
       expect(blob.active_storage_validations_metadata).to eq({ "duration" => 2.0, "audio" => false, "width" => 100 })
 
-      if Rails.gem_version >= Gem::Version.new("7.0.0.rc1")
-        expect(blob.custom_metadata).to eq({ "asv_duration" => "2.0", "asv_audio" => "false", "asv_width" => "100" })
-      else
-        expect(blob.metadata[:custom]).to eq({ "asv_duration" => "2.0", "asv_audio" => "false", "asv_width" => "100" })
-      end
+      expect(blob.custom_metadata).to eq({ "asv_duration" => "2.0", "asv_audio" => "false", "asv_width" => "100" })
     end
   end
 
@@ -84,11 +76,7 @@ RSpec.describe ActiveStorageValidations::ASVBlobMetadatable do
   describe "#remove_active_storage_validations_metadata!" do
     context "when the blob has our gem's metadata" do
       before do
-        if Rails.gem_version >= Gem::Version.new("7.0.0.rc1")
-          blob.custom_metadata = { "asv_duration" => "1.0", "asv_width" => "100" }
-        else
-          blob.metadata[:custom] = { "asv_duration" => "1.0", "asv_width" => "100" }
-        end
+        blob.custom_metadata = { "asv_duration" => "1.0", "asv_width" => "100" }
       end
 
       it "removes our gem's metadata from ActiveStorage::Blob custom metadata" do

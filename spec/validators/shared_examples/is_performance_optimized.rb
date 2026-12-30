@@ -29,6 +29,9 @@ RSpec.shared_examples "is performance optimized" do
     log_output.rewind
   end
 
+  # The method running the analyzer command.
+  let(:analysis_method) { described_class.to_sym == :content_type ? :sniff_content_type : :generate_metadata_for }
+
   context "when the attachable blob has not been analyzed by our gem yet" do
     before { model.is_performance_optimized.attach(attachable) }
 
@@ -38,7 +41,7 @@ RSpec.shared_examples "is performance optimized" do
 
     it "calls the corresponding media analyzer (expensive operation) once" do
       # rubocop:disable RSpec/AnyInstance -- validator instantiated by Active Model
-      expect_any_instance_of(validator_class).to receive(:generate_metadata_for).once.and_return({})
+      expect_any_instance_of(validator_class).to receive(analysis_method).once.and_return({})
       # rubocop:enable RSpec/AnyInstance
       model.valid?
     end
@@ -52,7 +55,7 @@ RSpec.shared_examples "is performance optimized" do
 
     it "only calls the corresponding media analyzer (expensive operation) on the new attachable" do
       # rubocop:disable RSpec/AnyInstance -- validator instantiated by Active Model
-      expect_any_instance_of(validator_class).to receive(:generate_metadata_for).once.and_return({})
+      expect_any_instance_of(validator_class).to receive(analysis_method).once.and_return({})
       # rubocop:enable RSpec/AnyInstance
       model.is_performance_optimizeds.attach(attachable)
     end
