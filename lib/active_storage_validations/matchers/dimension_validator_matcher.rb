@@ -96,11 +96,11 @@ module ActiveStorageValidations
         accepts_axis?(axis, min) && accepts_axis?(axis, min + 1)
       end
 
-      # The 1px probe passed: a `width` / `height` without a declared lower
-      # bound accepts the smallest size too, `min: 1` must not match.
+      # The 1px probe passed: a validator without a declared lower bound
+      # accepts the smallest size too, one with a 1px bound must not match.
       def axis_unbounded_below?(axis)
-        option = attribute_validator.options[axis]
-        !option.is_a?(Hash) || !option.key?(:min) || option[:min] == 0
+        lower_bound, = declared_axis_bounds(attribute_validator.options, axis)
+        lower_bound.nil? || lower_bound < 1
       end
 
       def accepts_axis?(axis, value)

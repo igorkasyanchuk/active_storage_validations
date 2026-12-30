@@ -136,4 +136,20 @@ class Dimension::Matcher < ApplicationRecord
   has_one_attached :height_min_zero
   validates :width_min_zero, dimension: { width: { min: 0 } }
   validates :height_min_zero, dimension: { height: { min: 0 } }
+  has_one_attached :min_zero
+  has_one_attached :min_zero_proc
+  validates :min_zero, dimension: { min: { width: 0, height: 0 } }
+  validates :min_zero_proc, dimension: { width: { min: ->(_record) { 0 } }, height: { min: ->(_record) { 0 } } }
+
+  # 1px lower bounds: the smallest probe (1px) passes, as with a 0px min
+  has_one_attached :one_pixel_min
+  has_one_attached :one_pixel_min_proc
+  has_one_attached :one_pixel_size
+  has_one_attached :one_pixel_in
+  has_one_attached :one_pixel_exact
+  validates :one_pixel_min, dimension: { width: { min: 1 }, height: { min: 1 } }
+  validates :one_pixel_min_proc, dimension: { width: { min: ->(_record) { 1 } }, height: { min: ->(_record) { 1 } } }
+  validates :one_pixel_size, dimension: { min: { width: 1, height: 1 } }
+  validates :one_pixel_in, dimension: { width: { in: 1..5 }, height: { in: 1..5 } }
+  validates :one_pixel_exact, dimension: { width: 1, height: 1 }
 end

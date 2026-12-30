@@ -33,6 +33,7 @@
   - **FIXED** (found in review, none reported as GitHub issues; none require a code change. ♻️ = blobs analyzed under 4.x keep stale metadata until cleared with `bin/rails active_storage_validations:remove_metadata` or `blob.remove_active_storage_validations_metadata!`)
     - **Matchers**
       - Attribute names given as Strings (`validate_content_type_of("avatar")`) work: the matchers found none of the errors of their probes, so `#allowing` always matched and the comparison matchers never did
+      - `validate_dimensions_of(...).width_min(0)` / `.height_min(0)` read every form of lower bound: they matched a 1px one declared as `min: { width: 1, height: 1 }`, `width: 1` or `width: { in: 1..5 }`, and refused `width: { min: -> { 0 } }`
       - `#except_on(:create)` matches: probes run in a context the validator does not skip (they used to validate in `:create`, so the validator never ran and every probe passed)
     - **Validators**
       - A custom `message:` shows its bounds for a file missing from the storage service too: `%{max}` was blank for `pages`, and `%{authorized_aspect_ratios}` for `aspect_ratio`
