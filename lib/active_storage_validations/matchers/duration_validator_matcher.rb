@@ -32,8 +32,8 @@ module ActiveStorageValidations
       end
 
       # One unit of the precision (1ms by default): with `precision: 1` a 1.999s
-      # probe is compared as 2.0. A 1-second step made `less_than(1.second)`
-      # probe duration 0, which DurationValidator treats as missing metadata.
+      # probe is compared as 2.0. A 1-second step would make `less_than(1.second)`
+      # probe duration 0, i.e. missing metadata.
       #
       # Without #precision, the coarsest one of the attribute's validators: under
       # `precision: 0`, a probe 1ms off a bound is compared as the bound itself.

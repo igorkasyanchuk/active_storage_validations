@@ -70,8 +70,7 @@ module ActiveStorageValidations
     end
 
     # Recognize the format from the file's leading bytes. The declared content
-    # type is the client's word: any file uploaded as image/bmp or
-    # image/svg+xml used to pass.
+    # type is only the client's word.
     def vips_untrusted_format?(attachable)
       head = file_head(attachable)
 

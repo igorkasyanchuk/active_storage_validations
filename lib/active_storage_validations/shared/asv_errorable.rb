@@ -50,13 +50,12 @@ module ActiveStorageValidations
       initialize_error_options(options, attachable)
     end
 
-    # A custom message is shared by every error type of the validator, which
-    # do not all carry the same values: `message: "must be under %{max}"` on a
-    # file that cannot be analyzed (media_metadata_missing) raised
-    # I18n::MissingInterpolationArgument from errors.full_messages, a 500 on an
-    # upload. The values an error does not carry are interpolated as blank,
-    # except raw options (`%{less_than}`), which keep raising: they are not
-    # message values since 5.0 (see #initialize_error_options).
+    # A custom message is shared by every error type of the validator, which do
+    # not all carry the same values: `message: "%{duration} is too long"` on a
+    # file that cannot be analyzed. The values an error does not carry are
+    # interpolated as blank rather than raising from errors.full_messages, except
+    # raw options (`%{less_than}`), which are not message values (see
+    # #initialize_error_options).
     def blank_custom_message_values(record, attribute, errors_options)
       custom_message_templates(record, attribute, errors_options[:message])
         .flat_map { |template| template.scan(CUSTOM_MESSAGE_VALUE).flatten.compact }

@@ -21,8 +21,8 @@ module ActiveStorageValidations
       return if no_attachments?(record, attribute)
 
       # Files marked for destruction do not count. When none remains, there is
-      # nothing to validate, as for a record without files: `greater_than`
-      # used to fail it with "current size is 0 Bytes".
+      # nothing to validate, as for a record without files: a total of 0 would fail
+      # `greater_than`.
       files = attached_files(record, attribute)
       return if files.empty?
 

@@ -75,8 +75,7 @@ module ActiveStorageValidations
       # message.
       ensure_content_types_validity(content_types) if proc_content_types?
 
-      # `[:jpg, :jpeg]` is one type: the message listed it twice ("JPG, JPG"),
-      # and counted two, so it read "types are".
+      # `[:jpg, :jpeg]` is one type, listed and counted once in the message.
       authorized = content_types.filter_map do |type|
         case type
         when WILDCARD_CONTENT_TYPE then type.to_s
@@ -88,10 +87,9 @@ module ActiveStorageValidations
       [ authorized, written_mime_content_types(content_types) ]
     end
 
-    # An alias rule ("audio/x-aac") resolves to its canonical type
-    # ("audio/aac"), which an upload declared with the alias and no extension
-    # (JS FormData, MediaRecorder) still does not resolve to: 4.1 compared the
-    # rule as written, so it is accepted as written too.
+    # An alias rule ("audio/x-aac") resolves to its canonical type ("audio/aac"),
+    # which an upload declared with the alias and no extension (JS FormData,
+    # MediaRecorder) does not resolve to: the rule is accepted as written too.
     def written_mime_content_types(content_types)
       content_types.filter_map do |type|
         next unless type.is_a?(String) || type.is_a?(Symbol)
@@ -186,9 +184,9 @@ module ActiveStorageValidations
       static_content_types.any?(Proc)
     end
 
-    # Flattened like the authorized list (#authorized_content_types_from_options):
-    # an entry of a nested static list (`[%i[png gif], :pdf]`) escaped the boot
-    # check, so a typo in it loaded and was silently never matched.
+    # Flattened like the authorized list
+    # (#authorized_content_types_from_options): the entries of a nested static
+    # list (`[%i[png gif], :pdf]`) are checked at boot too.
     def static_content_types
       (Array(options[:with]) + Array(options[:in])).flatten.compact
     end
@@ -206,8 +204,7 @@ module ActiveStorageValidations
       end
     end
 
-    # Anything else (`Mime[:png]`, an Integer) used to load, then be dropped
-    # from the authorized list and reject every file with a blank message.
+    # Anything else (`Mime[:png]`, an Integer) matches no file.
     def ensure_content_type_class!(content_type)
       return if content_type.is_a?(String) || content_type.is_a?(Symbol) || content_type.is_a?(Regexp)
 

@@ -42,8 +42,8 @@ module ActiveStorageValidations
     end
 
     # A Proc escapes check_validity!. Anything but true / false (a nil column,
-    # "no") used to be compared as is: never equal to the analyzed boolean,
-    # so it rejected files with a misleading audio_present error.
+    # "no") never equals the analyzed boolean and would reject files with a
+    # misleading audio_present error.
     def expected_audio(record)
       expected_audio = set_flat_options(record).fetch(:with, true)
       ensure_with_validity(expected_audio) if options[:with].is_a?(Proc)

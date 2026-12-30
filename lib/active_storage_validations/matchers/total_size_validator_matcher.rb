@@ -15,7 +15,7 @@ module ActiveStorageValidations
         "validate total file size of :#{@attribute_name}"
       end
 
-      # Attaching the probe files to a has_one_attached raised Rails' unclear
+      # Attaching the probe files to a has_one_attached raises Rails' unclear
       # "Could not find or build blob: expected attachable, got [...]".
       def initialize_subject(subject)
         super

@@ -48,10 +48,9 @@ module ActiveStorageValidations
 
     # An analysis that produced nothing (missing CLI, timed out command,
     # unreadable file) is not cached on the blob, so that a later validation
-    # retries it. Every metadata validator of the attribute therefore ran it
-    # again within the same validation: dimension + duration + with_audio +
-    # processable_file on a file that hangs ffprobe held the request for four
-    # timeouts, and downloaded a blob four times.
+    # retries it. Without this, every metadata validator of the attribute would
+    # run it again within the same validation: four validators on a file that
+    # hangs ffprobe would hold the request for four timeouts.
     #
     # The failure is remembered on the error this validator just added for the
     # file (+errors_count+ is the number of errors before it ran), so it lasts
@@ -167,9 +166,9 @@ module ActiveStorageValidations
 
     # Pick the analyzer from the declared type (downcased, parameters removed),
     # then from the type Rails identified for the blob (its magic bytes, unless
-    # attached with `identify: false`), then from the filename. Blank and
-    # generic types are skipped: a PNG uploaded as application/octet-stream,
-    # IMAGE/PNG or "" used to get the null analyzer (file_not_processable).
+    # attached with `identify: false`), then from the filename. Blank and generic
+    # types are skipped: a PNG may be uploaded as application/octet-stream,
+    # IMAGE/PNG or "".
     #
     # The declared type stays first on purpose: routing on the identified type
     # would analyze a video or PDF uploaded as image/png with the video / PDF

@@ -42,13 +42,12 @@ module ActiveStorageValidations
     # Prepended once on Analyzer.singleton_class, so it also covers every
     # analyzer subclass. The mock lives in the current thread (or fiber) state:
     # concurrent probes (`parallelize(with: :threads)`) and real validations in
-    # other threads never see it. A per-probe singleton-method stub restored
-    # overlapping stubs out of order and could leave a mock installed for good.
+    # other threads never see it.
     #
     # Only the probe file is mocked. Matchers validate the caller's own record,
-    # so the other attachments of that record (an unanalyzed persisted blob)
-    # are analyzed during the probe too: mocking them cached the probe's fake
-    # metadata on their blobs, and saved it.
+    # so the other attachments of that record (an unanalyzed persisted blob) are
+    # analyzed during the probe too: mocking them would cache the probe's fake
+    # metadata on their blobs, and save it.
     module AnalyzerMock
       KEY = :active_storage_validations_analyzer_mock
 
@@ -59,8 +58,8 @@ module ActiveStorageValidations
     end
 
     MockedAnalyzer = Struct.new(:io, :metadata, :content_type) do
-      # Without an IO to target (an app calling mock_metadata with an
-      # Attached, or nil, as 4.1 allowed), every analyzer is mocked, as in 4.1.
+      # Without an IO to target (an app calling mock_metadata with an Attached, or
+      # nil), every analyzer is mocked.
       def mocks?(attachable)
         io.nil? || attachable.equal?(io) || (attachable.is_a?(Hash) && attachable[:io].equal?(io))
       end

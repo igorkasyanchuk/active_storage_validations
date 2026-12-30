@@ -61,12 +61,13 @@ module ActiveStorageValidations
       flat_options
     end
 
-    # A non-number used to boot then raise from valid? (`less_than: "2MB"`); a
-    # static negative bound or reversed / empty range rejected every file.
+    # A static bound must be a non-negative number, and a range ordered: any
+    # other value would raise from valid? (`less_than: "2MB"`) or reject every
+    # file.
     #
     # A Proc result is data, not configuration: only a non-number raises. A
     # negative or reversed bound (a quota the record is already over) fails the
-    # file with the usual error, as in 4.x.
+    # file with the usual error.
     def ensure_bound_validity(flat_options, from_proc: false)
       bound = flat_options[check_option]
       return if bound.nil? && from_proc

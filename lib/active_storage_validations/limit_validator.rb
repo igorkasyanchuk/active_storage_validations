@@ -59,8 +59,8 @@ module ActiveStorageValidations
     end
 
     # A Proc is a deferred integer (`min: 1, max: -> { record.plan_limit }`).
-    # Only static integers can be compared at boot. A negative :max used to
-    # reject every record, even one without files.
+    # Only static integers can be compared at boot. A negative :max would reject
+    # every record, even one without files.
     def bounds_are_integer_or_proc?
       AVAILABLE_CHECKS.all? { |bound| bound_is_integer_or_proc?(bound) }
     end
@@ -74,10 +74,9 @@ module ActiveStorageValidations
     end
 
     # Procs escape check_validity!, so a non-number they return raises like a
-    # static option. nil means no bound. Their result is data, not
-    # configuration: a Float / BigDecimal plan column is compared as is, and a
-    # negative value (a quota the record is already over) fails the record
-    # with the usual error, as in 4.x.
+    # static option. nil means no bound. Their result is data, not configuration:
+    # a Float / BigDecimal plan column is compared as is, and a negative value (a
+    # quota the record is already over) fails the record with the usual error.
     def ensure_proc_bounds_validity(flat_options)
       AVAILABLE_CHECKS.each do |bound|
         next unless options[bound].is_a?(Proc)

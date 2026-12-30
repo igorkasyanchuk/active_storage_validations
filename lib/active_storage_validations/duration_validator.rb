@@ -78,9 +78,9 @@ module ActiveStorageValidations
     def format_bound_value(value)
       return nil unless value
 
-      # The precision of the comparison (milliseconds by default). Rounding to
-      # tenths while comparing milliseconds read "must be less than or equal
-      # to 5 seconds (current duration is 5 seconds)" for a 5.029s file.
+      # The precision of the comparison (milliseconds by default). Rounded more, a
+      # 5.029s file would read "must be less than or equal to 5 seconds (current
+      # duration is 5 seconds)".
       duration_in_words(ActiveSupport::Duration.build(value.to_f.round(precision)))
     end
 

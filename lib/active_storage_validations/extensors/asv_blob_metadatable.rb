@@ -7,13 +7,12 @@ module ActiveStorageValidations
     included do
       # Clients can write a new blob's custom metadata: Rails' direct upload
       # endpoint permits +metadata: {}+ (only +analyzed+ / +identified+ /
-      # +composed+ are stripped) and the signed id it returns can be attached
-      # to any attachment param; +attach(io:, metadata:)+ and
-      # +create_and_upload!(metadata:)+ pass app-provided metadata the same
-      # way. All of them go through Blob.new, so dropping +asv_*+ keys there
-      # leaves only keys the gem wrote itself: a forged +asv_width+ or
-      # +asv_content_type+ can no longer skip the analysis, and the cache of a
-      # persisted blob (4.x included) stays trusted.
+      # +composed+ are stripped) and the signed id it returns can be attached to
+      # any attachment param; +attach(io:, metadata:)+ and
+      # +create_and_upload!(metadata:)+ pass app-provided metadata the same way.
+      # All of them go through Blob.new, so dropping +asv_*+ keys there leaves only
+      # keys the gem wrote itself: a forged +asv_width+ or +asv_content_type+
+      # cannot skip the analysis, and the cache of a persisted blob is trusted.
       after_initialize :drop_client_active_storage_validations_metadata, if: :new_record?
     end
 
@@ -69,8 +68,8 @@ module ActiveStorageValidations
     private
 
     # Rails' direct upload endpoint also accepts a +custom+ that is not a Hash
-    # (+metadata: { custom: "x" }+, kept by the Disk service): it raised
-    # NoMethodError from +valid?+, a 500 instead of a validation error.
+    # (+metadata: { custom: "x" }+, kept by the Disk service), which must not
+    # raise from +valid?+.
     def active_storage_validations_custom_metadata
       custom = metadata["custom"]
       custom.is_a?(Hash) ? custom : {}

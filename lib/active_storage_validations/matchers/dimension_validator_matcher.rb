@@ -138,9 +138,8 @@ module ActiveStorageValidations
       end
 
       # Bounds of the axis a probe does not test: the chained ones, else the
-      # validator's own. A fixed fallback (1000px) fell outside e.g.
-      # `height: { max: 300 }`, so `width_min(200)` failed on a validator that
-      # also bounds the height.
+      # validator's own. A fixed one (1000px) would fail `width_min(200)` on a
+      # validator that also has `height: { max: 300 }`.
       def axis_bounds(axis)
         return [ @min[axis], @max[axis] ] if @min[axis] || @max[axis]
 
@@ -184,10 +183,8 @@ module ActiveStorageValidations
         range.end && range.exclude_end? ? range.end - 1 : range.end
       end
 
-      # A value satisfying the bounds of one axis, used while probing the
-      # other axis. A fixed ceiling (the former 2000px default) fell below any
-      # larger min and made e.g. `width_min(2048).height_min(100)` fail its
-      # height probes.
+      # A value satisfying the bounds of one axis, used while probing the other
+      # axis.
       def neutral_dimension(min, max)
         return (min + max) / 2 if min && max
         return min + 1 if min

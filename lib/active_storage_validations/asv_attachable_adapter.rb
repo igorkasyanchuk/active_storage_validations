@@ -119,12 +119,12 @@ module ActiveStorageValidations
         end
       end
 
-      # libvips reads `photo.jpg[shrink=8]` as photo.jpg loaded with options,
-      # and ImageMagick reads `photo.jpg[0]` as frame 0 of photo.jpg: a file
-      # named like that (an app saving uploads under the client's name) was
-      # measured as its sibling file, or not at all. Its copy is read under the
-      # tempfile's name instead. Uploads never get there: Ruby's Tempfile drops
-      # brackets from the suffix Rack takes from the client's filename.
+      # libvips reads `photo.jpg[shrink=8]` as photo.jpg loaded with options, and
+      # ImageMagick reads `photo.jpg[0]` as frame 0 of photo.jpg: a file named like
+      # that (an app saving uploads under the client's name) would be measured as
+      # its sibling file. Its copy is read under the tempfile's name instead.
+      # Uploads never get there: Ruby's Tempfile drops brackets from the suffix
+      # Rack takes from the client's filename.
       def selector_suffix?(path)
         File.basename(path.to_s).include?("[")
       end

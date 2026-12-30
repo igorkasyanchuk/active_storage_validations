@@ -76,10 +76,8 @@ module ActiveStorageValidations
       {}
     end
 
-    # Memoized even when the command produced nothing (nil): `@media ||=` ran
-    # it again on the next call, so a file ffprobe could not read was probed
-    # twice (#read_media), a blob downloaded twice, and a command
-    # that hangs held the validation for twice its timeout.
+    # Memoized even when the command produced nothing (nil), which `@media ||=`
+    # would run again: a second download, a second timeout.
     def media(tempfile)
       return @media if defined?(@media)
 

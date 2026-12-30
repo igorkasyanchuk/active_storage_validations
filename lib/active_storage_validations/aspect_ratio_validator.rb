@@ -116,16 +116,14 @@ module ActiveStorageValidations
     end
 
     # The file matches x:y when either:
-    # - both ratios are equal once rounded to RATIO_PRECISION decimals, the
-    #   4.x rule, which leaves a few pixels of slack on large images
-    #   (2200×1237, 4032×3025), or
+    # - both ratios are equal once rounded to RATIO_PRECISION decimals, which
+    #   leaves a few pixels of slack on large images (2200×1237, 4032×3025), or
     # - one side is within a pixel of the other one scaled to x:y, i.e. its
     #   floor or ceil, so common sizes such as 1366×768 (1366 × 9 / 16 =
     #   768.375) and 854×480 match 16:9.
-    # Strictly under a pixel: a `<= 1` margin was far too loose on small
-    # images (2×2 matched 1:2, 100×2 matched 100:1). And only for images at
-    # least x×y: below that, a pixel is coarser than the ratio (4×3, 2×1 and
-    # 1×1 all matched 16:9).
+    # Strictly under a pixel: a `<= 1` margin is far too loose on small images
+    # (2×2 would match 1:2). And only for images at least x×y: below that, a
+    # pixel is coarser than the ratio (4×3 and 1×1 would match 16:9).
     def matching_ratio?(width, height, x, y)
       return true if (width.to_f / height).round(RATIO_PRECISION) == (x.to_f / y).round(RATIO_PRECISION)
       return false if width < x || height < y

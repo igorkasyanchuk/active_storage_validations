@@ -55,10 +55,8 @@ module ActiveStorageValidations
     end
 
     # Static options are checked at boot. Procs escape check_validity!, so what
-    # they return is checked the same way when they are evaluated: a misspelled
-    # Hash (`{ minimum: 1000 }`) validated nothing, a Range was compared as an
-    # exact width and a non-Range :min / :max raised NoMethodError from valid?.
-    # A Proc returning nil sets no bound.
+    # they return is checked the same way when they are evaluated. A Proc
+    # returning nil sets no bound.
     def ensure_options_validity(options, from_proc: false)
       ensure_dimension_option_validity(options, from_proc)
       ensure_dimension_in_option_validity(options, from_proc)
@@ -73,9 +71,9 @@ module ActiveStorageValidations
       end
     end
 
-    # A misspelled or empty width / height Hash (`{ minimum: 1000 }`, `{}`) used
-    # to load and validate nothing, and a bare Range (`width: 100..200`) was
-    # compared as an exact width.
+    # A misspelled or empty width / height Hash (`{ minimum: 1000 }`, `{}`) would
+    # validate nothing, and a bare Range (`width: 100..200`) be compared as an
+    # exact width.
     def ensure_dimension_option_validity(options, from_proc)
       %i[width height].each do |dimension|
         next unless options.key?(dimension)
@@ -115,8 +113,8 @@ module ActiveStorageValidations
       end
     end
 
-    # Top-level min / max overwrite the width / height bounds and skip their
-    # own checks, so combining both silently dropped a bound.
+    # Top-level min / max overwrite the width / height bounds and skip their own
+    # checks, so combining both would silently drop a bound.
     def ensure_min_max_not_combined_with_dimension
       return unless %i[min max].any? { |bound| options.key?(bound) }
       return unless %i[width height].any? { |dimension| options.key?(dimension) }

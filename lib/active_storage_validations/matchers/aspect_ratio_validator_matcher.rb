@@ -43,9 +43,9 @@ module ActiveStorageValidations
         super(aspect_ratios.map(&:inspect))
       end
 
-      # A named ratio covers many shapes: allowed when every probe passes,
-      # rejected when none does. A single 200x100 probe let
-      # `rejecting(:landscape)` match `aspect_ratio: :is_16_9`.
+      # A named ratio covers many shapes: allowed when every probe passes, rejected
+      # when none does. With a single 200x100 probe, `rejecting(:landscape)` would
+      # match `aspect_ratio: :is_16_9`.
       def value_allowed?(aspect_ratio)
         probes_for(aspect_ratio).all? { |width, height| with_dimensions(width, height) { accepts? } }
       end

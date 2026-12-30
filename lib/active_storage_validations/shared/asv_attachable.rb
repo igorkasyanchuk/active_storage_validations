@@ -37,9 +37,9 @@ module ActiveStorageValidations
     # the last save, the attachable is the only way to get the io that is
     # necessary to perform file analyses.
     #
-    # +validation_options+ (flattened options, authorized ratios, …) are
-    # computed once by the caller and passed to every +validate_file+: Proc
-    # options used to be evaluated again for each file (N+1 queries).
+    # +validation_options+ (flattened options, authorized ratios, …) are computed
+    # once by the caller and passed to every +validate_file+: Proc options may
+    # run queries.
     #
     # A file that could not be analyzed is analyzed once per validation, not
     # once per validator (ASVAnalyzable#share_failed_analysis).
@@ -92,10 +92,10 @@ module ActiveStorageValidations
       end
     end
 
-    # `Many#attach` hands the blobs of an earlier, unsaved `attach`
-    # back as attachables: new records, not uploaded yet, so analyzing them
-    # downloaded nothing (ActiveStorage::FileNotFoundError, attachment_missing).
-    # The attachable each one was built from waits in `pending_uploads`.
+    # `Many#attach` hands the blobs of an earlier, unsaved `attach` back as
+    # attachables: new records, not uploaded yet, so there is nothing to download
+    # (ActiveStorage::FileNotFoundError). The attachable each one was built from
+    # waits in `pending_uploads`.
     def pending_upload_attachable(changes, attachable)
       return attachable unless attachable.is_a?(ActiveStorage::Blob) && attachable.new_record?
 

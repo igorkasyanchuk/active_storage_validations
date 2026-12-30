@@ -71,12 +71,12 @@ module ActiveStorageValidations
     end
 
     # The declared and detected types match when they are the same type (or
-    # Marcel aliases of it), or when one is an ancestor of the other: the
-    # sniffer may be less specific than the claim (`text/plain` for a CSV,
+    # Marcel aliases of it), or when one is an ancestor of the other: the sniffer
+    # may be less specific than the claim (`text/plain` for a CSV,
     # `application/zip` for a DOCX) or more specific (`text/csv` for a declared
-    # `text/plain`). Two siblings never match: comparing both types' parents
-    # let a PHP script (`text/x-php`) pass as `text/csv`, since both are
-    # `text/plain` children, or a JAR pass as a DOCX (both under zip).
+    # `text/plain`). Two siblings never match: a PHP script (`text/x-php`) is not
+    # a `text/csv`, though both are `text/plain` children, nor a JAR a DOCX (both
+    # under zip).
     def content_types_related?(attachable_content_type, detected_content_type)
       declared = content_type_family(content_type_without_parameters(attachable_content_type))
       detected = content_type_family(content_type_without_parameters(detected_content_type))
