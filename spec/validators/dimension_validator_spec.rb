@@ -59,30 +59,80 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
     end
 
     describe "#ensure_min_max_option_validity" do
+      subject(:validator) { described_class.new(attributes: [ :avatar ], **validator_options) }
+
       %i[min max].each do |bound|
-        context "when the passed option is a Range" do
-          subject(:model) { "#{validator_test_class}::CheckValidity#{bound.to_s.capitalize}Range".constantize.new(params) }
+        [
+          { width: 800, height: 600 }, { height: 600, width: 800 }, { width: 800, height: ->(_record) { 600 } },
+          ->(_record) { { width: 800, height: 600 } }, { width: 800, height: 600 }.with_indifferent_access
+        ].each do |value|
+          context "with #{bound}: #{value.inspect}" do
+            let(:validator_options) { { bound => value } }
 
-          it "does not perform a check, and therefore is valid" do
-            expect { model }.not_to raise_error
+            it { expect { validator }.not_to raise_error }
           end
         end
 
-        context "when the passed option is a Proc" do
-          subject(:model) { "#{validator_test_class}::CheckValidity#{bound.to_s.capitalize}Proc".constantize.new(params) }
+        [ 800, [ 800, 600 ], {}, { width: 800 }, { width: 800, height: nil }, { width: 800, heigth: 600 }, { width: 800, height: 600, in: 1..2 }, { width: "800", height: 600 }, { "width" => 800, "height" => 600 } ].each do |value|
+          context "with #{bound}: #{value.inspect}" do
+            let(:validator_options) { { bound => value } }
 
-          it "does not perform a check, and therefore is valid" do
-            expect { model }.not_to raise_error
+            it { expect { validator }.to raise_error(ArgumentError, /\A\{ #{bound}: value \} value must be a Hash with :width and :height, Integers or Procs/) }
+          end
+        end
+      end
+
+      context "with a size combined with :width / :height" do
+        let(:validator_options) { { min: { width: 100, height: 100 }, width: { max: 500 } } }
+        let(:error_message) { "{ min: } / { max: } cannot be combined with :width / :height (use width: { min:, max: } and height: { min:, max: } instead)" }
+
+        it { expect { validator }.to raise_error(ArgumentError, error_message) }
+      end
+
+      describe "the deprecated Range form" do
+        let(:deprecator) { ActiveStorageValidations.deprecator }
+
+        before { allow(deprecator).to receive(:warn) }
+
+        it "still loads when combined with :width / :height" do
+          ActiveStorageValidations.deprecator.silence do
+            expect { described_class.new(attributes: [ :avatar ], min: 100..100, width: { max: 500 }) }.not_to raise_error
           end
         end
 
-        context "when the passed option is neither a Range nor a Proc" do
-          subject(:model) { "#{validator_test_class}::CheckValidityInvalid#{bound.to_s.capitalize}".constantize.new(params) }
 
-          let(:error_message) { "{ #{bound}: value } value must be a Range (#{bound}_width..#{bound}_height)" }
 
-          it "raises an error at model initialization" do
-            expect { model }.to raise_error(ArgumentError, error_message)
+        context "with static Ranges" do
+          let(:validator_options) { { min: 80..600, max: 100..1800 } }
+
+          it "warns once per option, with its replacement" do
+            validator
+
+            { min: "{ width: 80, height: 600 }", max: "{ width: 100, height: 1800 }" }.each do |bound, replacement|
+              expect(deprecator).to have_received(:warn).once.with(
+                "The Range form of the dimension :#{bound} option (:avatar) is deprecated and will be removed " \
+                "in active_storage_validations 5.0. Use #{bound}: #{replacement} instead."
+              )
+            end
+          end
+        end
+
+        context "with a Proc returning a Range" do
+          subject(:record) { Dimension::Validator::Check.new.tap { |check| check.min_range_proc.attach(image_600x600_file) } }
+
+          it "warns when the Proc is evaluated" do
+            expect(record).to be_valid
+            expect(deprecator).to have_received(:warn).once.with(/:min option \(:min_range_proc\).*Use min: \{ width: 500, height: 400 \} instead/)
+          end
+        end
+
+        context "with Hashes" do
+          let(:validator_options) { { min: { width: 80, height: 600 }, max: ->(_record) { { width: 100, height: 1800 } } } }
+
+          it "does not warn" do
+            validator
+
+            expect(deprecator).not_to have_received(:warn)
           end
         end
       end
@@ -346,12 +396,12 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
     end
 
     describe ":min option" do
-      %w[value proc].each do |value_type|
+      %w[value proc nested_proc].each do |value_type|
         describe value_type do
-          describe ":min (e.g { min: 500..500 })" do
-            # validates :min, dimension: { min: 500..500   }
-            # validates :min_proc, dimension: { min: -> (record) { 500..500 } }
-            let(:attribute) { :"min#{'_proc' if value_type == 'proc'}" }
+          describe ":min (e.g { min: { width: 500, height: 500 } })" do
+            # validates :min, dimension: { min: { width: 500, height: 500 } }
+            # validates :min_proc, dimension: { min: ->(record) { { width: 500, height: 500 } } }
+            let(:attribute) { :"min#{"_#{value_type}" unless value_type == "value"}" }
 
             context "when provided with a lower width or height than the min specified in the model validations" do
               subject(:record) { model.public_send(attribute).attach(image_150x150_file) and model }
@@ -386,12 +436,12 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
     end
 
     describe ":max option" do
-      %w[value proc].each do |value_type|
+      %w[value proc nested_proc].each do |value_type|
         describe value_type do
-          describe ":max (e.g { max: 500..500 })" do
-            # validates :max, dimension: { max: 500..500   }
-            # validates :max_proc, dimension: { max: -> (record) { 500..500 } }
-            let(:attribute) { :"max#{'_proc' if value_type == 'proc'}" }
+          describe ":max (e.g { max: { width: 500, height: 500 } })" do
+            # validates :max, dimension: { max: { width: 500, height: 500 } }
+            # validates :max_proc, dimension: { max: ->(record) { { width: 500, height: 500 } } }
+            let(:attribute) { :"max#{"_#{value_type}" unless value_type == "value"}" }
 
             context "when provided with a lower width or height than the max specified in the model validations" do
               subject(:record) { model.public_send(attribute).attach(image_150x150_file) and model }
@@ -425,9 +475,42 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
       end
     end
 
+    describe "the deprecated Range form (e.g. min: 500..400)" do
+      around { |example| ActiveStorageValidations.deprecator.silence { example.run } }
+
+      { min_range: :min, min_range_proc: :min, max_range: :max }.each do |attribute, bound|
+        # validates :min_range, dimension: { min: 500..400 }
+        context "with #{attribute}" do
+          subject(:record) { model.public_send(attribute).attach(image) and model }
+
+          let(:attribute) { attribute }
+
+          context "when the image has the size of the bound or more margin" do
+            let(:image) { bound == :min ? image_600x600_file : image_150x150_file }
+
+            it { is_expected_to_be_valid }
+          end
+
+          context "when the image breaks the bound on one side" do
+            let(:image) { bound == :min ? image_150x150_file : image_500x500_file }
+            let(:filename) { bound == :min ? "image_150x150_file.png" : "image_500x500_file.png" }
+
+            it { is_expected_not_to_be_valid }
+            it { is_expected_to_include_error_message("dimension_#{bound}_not_included_in", error_options: { width: 500, height: 400, filename: filename }) }
+          end
+        end
+      end
+
+      it "raises when a Proc returns an incomplete Hash" do
+        model.min_proc_incomplete.attach(image_500x500_file)
+
+        expect { model.valid? }.to raise_error(ArgumentError, /value must be a Hash with :width and :height/)
+      end
+    end
+
     describe ":min and :max options together" do
-      # validates :min_max, dimension: { min: 400..500, max: 600..700 }
-      # validates :min_max_proc, dimension: { min: -> (record) { 400..500 }, max: -> (record) { 600..700 } }
+      # validates :min_max, dimension: { min: { width: 400, height: 500 }, max: { width: 600, height: 700 } }
+      # validates :min_max_proc, dimension: { min: ->(record) { { width: 400, height: 500 } }, max: ->(record) { { width: 600, height: 700 } } }
       # restricts width to 400..600 and height to 500..700
       %w[value proc].each do |value_type|
         describe value_type do
@@ -620,8 +703,8 @@ RSpec.describe ActiveStorageValidations::DimensionValidator do
         end
       end
 
-      describe "min: 600..100, max: 650..300" do
-        # validates :min_max_both_violable, dimension: { min: 600..100, max: 650..300 }
+      describe "min: { width: 600, height: 100 }, max: { width: 650, height: 300 }" do
+        # validates :min_max_both_violable, dimension: { min: { width: 600, height: 100 }, max: { width: 650, height: 300 } }
         # 500x700: below the min width and above the max height
         subject(:record) { model.min_max_both_violable.attach(image_500x700_file) and model }
 

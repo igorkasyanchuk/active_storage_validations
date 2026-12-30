@@ -38,16 +38,19 @@ class Dimension::Validator::Check < ApplicationRecord
 
   %w[min max].each do |bound|
     has_one_attached :"#{bound}"
-    validates :"#{bound}", dimension: { "#{bound}": 500..500 }
+    validates :"#{bound}", dimension: { "#{bound}": { width: 500, height: 500 } }
 
     has_one_attached :"#{bound}_proc"
-    validates :"#{bound}_proc", dimension: { "#{bound}": ->(record) { 500..500 } }
+    validates :"#{bound}_proc", dimension: { "#{bound}": ->(record) { { width: 500, height: 500 } } }
+
+    has_one_attached :"#{bound}_nested_proc"
+    validates :"#{bound}_nested_proc", dimension: { "#{bound}": { width: ->(record) { 500 }, height: ->(record) { 500 } } }
   end
 
   has_one_attached :min_max
-  validates :min_max, dimension: { min: 400..500, max: 600..700 }
+  validates :min_max, dimension: { min: { width: 400, height: 500 }, max: { width: 600, height: 700 } }
   has_one_attached :min_max_proc
-  validates :min_max_proc, dimension: { min: ->(record) { 400..500 }, max: ->(record) { 600..700 } }
+  validates :min_max_proc, dimension: { min: ->(record) { { width: 400, height: 500 } }, max: ->(record) { { width: 600, height: 700 } } }
 
   # Integration tests
   has_one_attached :width_height_exact
@@ -57,7 +60,19 @@ class Dimension::Validator::Check < ApplicationRecord
   has_one_attached :width_in_height_max
   validates :width_in_height_max, dimension: { width: { in: 100..200 }, height: { max: 300 } }
   has_one_attached :min_max_both_violable
-  validates :min_max_both_violable, dimension: { min: 600..100, max: 650..300 }
+  validates :min_max_both_violable, dimension: { min: { width: 600, height: 100 }, max: { width: 650, height: 300 } }
+
+  # The deprecated Range form
+  ActiveStorageValidations.deprecator.silence do
+    %w[min max].each do |bound|
+      has_one_attached :"#{bound}_range"
+      validates :"#{bound}_range", dimension: { "#{bound}": 500..400 }
+    end
+  end
+  has_one_attached :min_range_proc
+  validates :min_range_proc, dimension: { min: ->(_record) { 500..400 } }
+  has_one_attached :min_proc_incomplete
+  validates :min_proc_incomplete, dimension: { min: ->(_record) { { width: 500 } } }
 
   # Edge cases
   has_one_attached :with_invalid_media_file

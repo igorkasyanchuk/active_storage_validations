@@ -158,7 +158,7 @@ module ActiveStorageValidations
         case option
         when Numeric then [ option, option ]
         when Hash then declared_hash_bounds(option)
-        else [ range_side(options[:min], axis), range_side(options[:max], axis) ]
+        else [ declared_side(options[:min], axis), declared_side(options[:max], axis) ]
         end
       end
 
@@ -169,12 +169,13 @@ module ActiveStorageValidations
         [ resolve_option(option[:min]), resolve_option(option[:max]) ]
       end
 
-      # Top-level `min: width..height` / `max: width..height`.
-      def range_side(option, axis)
-        range = resolve_option(option)
-        return unless range.is_a?(Range)
+      # Top-level `min: { width:, height: }` / `max: { width:, height: }`, or the
+      # deprecated `min: width..height`.
+      def declared_side(option, axis)
+        size = resolve_option(option)
+        return axis == :width ? size.begin : size.end if size.is_a?(Range)
 
-        axis == :width ? range.begin : range.end
+        resolve_option(size[axis]) if size
       end
 
       def resolve_option(option)

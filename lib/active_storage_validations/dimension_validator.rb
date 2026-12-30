@@ -37,6 +37,7 @@ module ActiveStorageValidations
       ensure_at_least_one_validator_option
       ensure_dimension_in_option_validity
       ensure_min_max_option_validity
+      ensure_sizes_not_combined_with_dimension
     end
 
     def validate_each(record, attribute, _value)
@@ -63,10 +64,37 @@ module ActiveStorageValidations
 
     def ensure_min_max_option_validity
       %i[min max].each do |bound|
-        if options[bound].present?
-          raise ArgumentError, "{ #{bound}: value } value must be a Range (#{bound}_width..#{bound}_height)" if !options[bound]&.is_a?(Range) && !options[bound]&.is_a?(Proc)
-        end
+        next if options[bound].nil? || options[bound].is_a?(Proc)
+
+        ensure_size_validity(bound, options[bound])
       end
+    end
+
+    # `min: { width: 800, height: 600 }`, both sides required, or the deprecated
+    # Range (`min: 800..600`), which reads as "between 800 and 600".
+    # A side returned by a Proc may be nil: no bound.
+    def ensure_size_validity(bound, value, from_proc: false)
+      return deprecate_range(bound, value) if value.is_a?(Range)
+      return if value.is_a?(Hash) && value.size == 2 && value.key?(:width) && value.key?(:height) &&
+        value.values.all? { |side| side.is_a?(Numeric) || side.is_a?(Proc) || (side.nil? && from_proc) }
+
+      raise ArgumentError, "{ #{bound}: value } value must be a Hash with :width and :height, Integers or Procs (e.g. #{bound}: { width: 800, height: 600 }), got #{value.inspect}"
+    end
+
+    # The bounds of :min / :max overwrite the :width / :height ones. The
+    # deprecated Range form keeps loading with both, as in 4.1.
+    def ensure_sizes_not_combined_with_dimension
+      return unless %i[min max].any? { |bound| options[bound].is_a?(Hash) }
+      return unless %i[width height].any? { |dimension| options.key?(dimension) }
+
+      raise ArgumentError, "{ min: } / { max: } cannot be combined with :width / :height (use width: { min:, max: } and height: { min:, max: } instead)"
+    end
+
+    def deprecate_range(bound, range)
+      ActiveStorageValidations.deprecator.warn(
+        "The Range form of the dimension :#{bound} option (#{attributes.map(&:inspect).join(", ")}) is deprecated and will be removed in active_storage_validations 5.0. " \
+        "Use #{bound}: { width: #{range.begin.inspect}, height: #{range.end.inspect} } instead."
+      )
     end
 
     def is_valid?(record, attribute, file, metadata, flat_options)
@@ -89,7 +117,7 @@ module ActiveStorageValidations
       bound_present?(flat_options, :min) || bound_present?(flat_options, :max)
     end
 
-    # { min: 100..200, max: 800..600 } options: one error per violated bound,
+    # { min: { width:, height: }, max: { … } } options: one error per violated bound,
     # reported on both dimensions (:width / :height) at once.
     def validate_min_max(record, attribute, metadata, flat_options, errors_options)
       %i[min max].map { |bound| validate_bound(bound, record, attribute, metadata, flat_options, errors_options) }.all?
@@ -210,11 +238,14 @@ module ActiveStorageValidations
 
       %i[min max].each do |bound|
         if bound_present?(flat_options, bound)
-          range = flat_options[bound]
+          size = flat_options[bound]
+          # Static options are checked at boot, a Proc's result is not.
+          ensure_size_validity(bound, size, from_proc: true) if options[bound].is_a?(Proc)
+          width, height = size.is_a?(Range) ? [ size.first, size.last ] : size.values_at(:width, :height)
           flat_options[:width] ||= {}
           flat_options[:height] ||= {}
-          flat_options[:width][bound] = range.first
-          flat_options[:height][bound] = range.last
+          flat_options[:width][bound] = width
+          flat_options[:height][bound] = height
         end
       end
 

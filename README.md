@@ -632,7 +632,7 @@ It can also be used for pdf files, but it will only analyze the pdf first page, 
 
 #### Options
 
-The `dimension` validator has several possible options:
+Set the bounds of each dimension with `width` and `height`:
 - `width`: defines the allowed width (integer)
   - `min`: defines the minimum allowed width (integer)
   - `max`: defines the maximum allowed width (integer)
@@ -641,11 +641,11 @@ The `dimension` validator has several possible options:
   - `min`: defines the minimum allowed height (integer)
   - `max`: defines the maximum allowed height (integer)
   - `in`: defines the allowed height range (range)
-- `min`: defines the minimum allowed width and height (range)
-- `max`: defines the maximum allowed width and height (range)
 - `timeout`: overrides the global analyzer [command timeout](#configuration) for this validation
 
-At boot, the validator checks that at least one of `width`, `height`, `min` and `max` is given, and that `in:` and the top-level `min` / `max` are Ranges (or Procs). Other keys in a `width` / `height` Hash (a typo such as `{ minimum: 1000 }`) are ignored, so double-check them: such an option validates nothing.
+To show one message for the whole image instead of one per dimension, use `min` and `max`: see [One message for the whole image](#one-message-for-the-whole-image).
+
+At boot, the validator checks that at least one of `width`, `height`, `min` and `max` is given, that `in:` is a Range (or a Proc), that the top-level `min` / `max` have both a `:width` and a `:height`, and that they are not combined with `width` / `height`. Other keys in a `width` / `height` Hash (a typo such as `{ minimum: 1000 }`) are ignored, so double-check them: such an option validates nothing.
 
 Width and height are the displayed ones: an image whose EXIF orientation turns it a quarter (5 to 8) is measured rotated, a video by its rotation and display aspect ratio, a PDF page by its `/Rotate`, and an animated GIF by its canvas.
 
@@ -656,15 +656,43 @@ Use it like this:
 class User < ApplicationRecord
   has_one_attached :avatar
 
-  validates :avatar, dimension: { width: 100 } # restricts the width to 100 pixels
-  validates :avatar, dimension: { width: { min: 80, max: 100 } } # restricts the width to between 80 and 100 pixels
-  validates :avatar, dimension: { width: { in: 80..100 } } # restricts the width to between 80 and 100 pixels
+  validates :avatar, dimension: { width: { min: 800, max: 1200 }, height: { min: 600, max: 900 } } # restricts the width to between 800 and 1200 pixels, and the height to between 600 and 900 pixels
+  validates :avatar, dimension: { width: { max: 256 }, height: { max: 256 } } # restricts both to 256 pixels at most
+  validates :avatar, dimension: { width: { min: 800 } } # restricts the width only
+  validates :avatar, dimension: { width: 300, height: 300 } # restricts the image to exactly 300x300 pixels
+  validates :avatar, dimension: { width: { in: 80..100 } } # same as { min: 80, max: 100 }
   validates :avatar, dimension: { width: { in: 80...100 } } # same, but exclusive end (80–99), matching Ruby `Range`
-  validates :avatar, dimension: { height: 100 } # restricts the height to 100 pixels
-  validates :avatar, dimension: { height: { min: 600, max: 1800 } } # restricts the height to between 600 and 1800 pixels
-  validates :avatar, dimension: { height: { in: 600..1800 } } # restricts the height to between 600 and 1800 pixels
-  validates :avatar, dimension: { min: 80..600, max: 100..1800 } # restricts the width to between 80 and 100 pixels, and the height to between 600 and 1800 pixels
 end
+```
+
+#### One message for the whole image
+
+With `width` and `height`, each invalid dimension gets its own error. With `min` and `max`, which take a width and a height, the image gets one error per bound that shows both:
+
+```ruby
+class User < ApplicationRecord
+  has_one_attached :avatar
+  has_one_attached :cover
+
+  validates :avatar, dimension: { width: { min: 800 }, height: { min: 600 } }
+  validates :cover, dimension: { min: { width: 800, height: 600 } }
+end
+```
+
+Both rules accept the same images. A 150x150 one gives:
+
+| Option | Errors |
+| --- | --- |
+| `width` / `height` | "width must be greater than or equal to 800 pixels" and "height must be greater than or equal to 600 pixels" |
+| `min` / `max` | "must be greater than or equal to 800 x 600 pixels" |
+
+A custom `message:` follows the same logic: with `min` / `max`, it can hold both dimensions in one sentence, as in `message: "is too small, we need at least %{width}x%{height}"`.
+
+The Range form of these options (`min: 800..600`) is deprecated, because it reads as "between 800 and 600". It still works in 4.2, logs a warning with its replacement, and is removed in 5.0:
+
+```ruby
+validates :cover, dimension: { min: 800..600, max: 1200..900 } # deprecated
+validates :cover, dimension: { min: { width: 800, height: 600 }, max: { width: 1200, height: 900 } } # same rule, same errors
 ```
 
 #### Error messages (I18n)
@@ -688,11 +716,11 @@ en:
 ```
 
 The `dimension` validator error messages expose 6 values that you can use:
-- `min` containing the minimum width or height allowed
-- `max` containing the maximum width or height allowed (for exclusive `in:` ranges, the last included value: `400...600` reports `599`)
-- `width` containing the minimum or maximum width allowed
-- `height` containing the minimum or maximum height allowed
-- `length` containing the exact width or height allowed
+- `min` containing the minimum width or height allowed (`in:` ranges)
+- `max` containing the maximum width or height allowed (`in:` ranges; for an exclusive one, the last included value: `400...600` reports `599`)
+- `width` containing the minimum or maximum width allowed (top-level `min` / `max`)
+- `height` containing the minimum or maximum height allowed (top-level `min` / `max`)
+- `length` containing the exact, minimum or maximum width or height allowed
 - `filename` containing the current filename in error
 
 ---

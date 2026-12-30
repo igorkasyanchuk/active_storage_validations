@@ -43,11 +43,11 @@ class Dimension::Matcher < ApplicationRecord
 
   %i[min max].each do |bound|
     has_one_attached :"#{bound}"
-    validates :"#{bound}", dimension: { "#{bound}": 800..600 }
+    validates :"#{bound}", dimension: { "#{bound}": { width: 800, height: 600 } }
 
     # Combinations
     has_one_attached :"#{bound}_with_message"
-    validates :"#{bound}_with_message", dimension: { "#{bound}": 800..600, message: "Invalid dimensions." }
+    validates :"#{bound}_with_message", dimension: { "#{bound}": { width: 800, height: 600 }, message: "Invalid dimensions." }
   end
 
   has_one_attached :allow_blank
@@ -121,7 +121,9 @@ class Dimension::Matcher < ApplicationRecord
   has_one_attached :both_axes_bounded_proc
   validates :both_axes_bounded_proc, dimension: { width: ->(_record) { { in: 200..500 } }, height: { max: ->(_record) { 300 } } }
   has_one_attached :both_axes_min_max
-  validates :both_axes_min_max, dimension: { min: 200..100, max: 500..300 }
+  validates :both_axes_min_max, dimension: { min: { width: 200, height: 100 }, max: { width: 500, height: 300 } }
+  has_one_attached :both_axes_min_max_proc
+  validates :both_axes_min_max_proc, dimension: { min: ->(_record) { { width: 200, height: 100 } }, max: { width: ->(_record) { 500 }, height: ->(_record) { 300 } } }
 
   # 1px max: matcher max-1 probe would be 0px (media_metadata_missing)
   has_one_attached :width_max_one

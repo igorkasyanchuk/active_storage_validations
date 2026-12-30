@@ -13,10 +13,10 @@ class Integration::Validator::Performance < ApplicationRecord
   has_many_attached :pictures
   validates :pictures,
             aspect_ratio: :square,
-            dimension: { min: 80..80, max: 600..600 }
+            dimension: { min: { width: 80, height: 80 }, max: { width: 600, height: 600 } }
 
   has_many_attached :videos
   validates :videos,
-            dimension: { min: 80..80, max: 600..600 },
+            dimension: { min: { width: 80, height: 80 }, max: { width: 600, height: 600 } },
             content_type: { with: :mp4, spoofing_protection: true }
 end

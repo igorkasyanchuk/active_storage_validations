@@ -637,8 +637,8 @@ RSpec.describe ActiveStorageValidations::Matchers::DimensionValidatorMatcher do
     describe "single-axis chains on a validator bounding both axes" do
       # validates :both_axes_bounded, dimension: { width: { min: 200, max: 500 }, height: { min: 100, max: 300 } }
       # validates :both_axes_bounded_proc, dimension: { width: ->(_record) { { in: 200..500 } }, height: { max: ->(_record) { 300 } } }
-      # validates :both_axes_min_max, dimension: { min: 200..100, max: 500..300 }
-      %i[both_axes_bounded both_axes_bounded_proc both_axes_min_max].each do |attribute|
+      # validates :both_axes_min_max, dimension: { min: { width: 200, height: 100 }, max: { width: 500, height: 300 } }
+      %i[both_axes_bounded both_axes_bounded_proc both_axes_min_max both_axes_min_max_proc].each do |attribute|
         context "with :#{attribute}" do
           let(:model_attribute) { attribute }
 
