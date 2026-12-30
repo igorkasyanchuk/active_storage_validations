@@ -43,9 +43,5 @@ module ActiveStorageValidations
     def file_path
       ActiveStorage.paths[:file] || "file"
     end
-
-    def missing_backend_error
-      CommandLineToolNotInstalledError.new("file command-line tool is not installed")
-    end
   end
 end

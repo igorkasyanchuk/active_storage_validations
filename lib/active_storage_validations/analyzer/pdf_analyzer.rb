@@ -35,22 +35,12 @@ module ActiveStorageValidations
 
     private
 
-    def read_media
-      create_media_tempfile do |tempfile|
-        begin
-          if media(tempfile).present?
-            yield media(tempfile)
-          else
-            logger.info "Skipping pdf file metadata analysis because poppler doesn't support the file"
-            {}
-          end
-        ensure
-          tempfile.close
-        end
-      end
-    rescue Errno::ENOENT
-      logger.info "Skipping pdf file metadata analysis because poppler isn't installed"
-      {}
+    def analysis_name
+      "pdf file metadata analysis"
+    end
+
+    def tool_name
+      "poppler"
     end
 
     def media_from_path(path)

@@ -24,10 +24,6 @@ module ActiveStorageValidations
         !@file.nil?
       end
 
-      def close
-        @file&.close
-      end
-
       def delete
         return unless @file
 

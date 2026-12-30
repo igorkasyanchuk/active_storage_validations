@@ -25,25 +25,20 @@ module ActiveStorageValidations
 
     private
 
-    def read_media
-      create_media_tempfile do |tempfile|
-        begin
-          if playlist?(media(tempfile))
-            logger.info "Skipping file metadata analysis because the file is a playlist (#{media(tempfile).dig("format", "format_name")})"
-            {}
-          elsif media(tempfile).present?
-            yield media(tempfile)
-          else
-            logger.info "Skipping file metadata analysis because ffprobe doesn't support the file"
-            {}
-          end
-        ensure
-          tempfile.close
-        end
-      end
-    rescue Errno::ENOENT
-      logger.info "Skipping file metadata analysis because ffprobe isn't installed"
-      {}
+    def analysis_name
+      "file metadata analysis"
+    end
+
+    def tool_name
+      "ffprobe"
+    end
+
+    def media_supported?(media)
+      super && !playlist?(media)
+    end
+
+    def unsupported_reason(media)
+      playlist?(media) ? "the file is a playlist (#{media.dig("format", "format_name")})" : super
     end
 
     def playlist?(media)

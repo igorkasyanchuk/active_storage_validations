@@ -40,6 +40,7 @@
     - Internals (only relevant if you monkey-patch the gem, see [upgrade guide](docs/upgrade_to_5.md#internal-api-removals))
       - Remove dead attachable helpers (`attachable_content_type_rails_like`, `attachable_content_type`, `attachable_io`, `rewind_attachable_io`, `supports_pathname_attachment?`, `attachable_media_type`) and the adapter `read` / `rewind`: `ASVAttachableAdapter` handlers only expose `content_type`, `filename` and `with_media_path`
       - `ASVOptionable#flatten_options` keeps only the validator check options instead of replacing every other option with `{}`
+    - Analyzers share one way to open a file, skip an unreadable one and report a missing tool
     - Comparison validators build their errors in one place, and `total_size` inherits `size`
     - Matchers share a base class instead of repeating the same setup, options and probes
     - Tests & tooling

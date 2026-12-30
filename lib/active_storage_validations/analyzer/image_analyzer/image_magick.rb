@@ -7,35 +7,20 @@ module ActiveStorageValidations
   # MiniMagick requires the {ImageMagick}[http://www.imagemagick.org] system library.
   # This is the default Rails image analyzer.
   class Analyzer::ImageAnalyzer::ImageMagick < Analyzer::ImageAnalyzer
-    ImageInfo = Struct.new(:width, :height, :orientation, keyword_init: true) do
-      def valid?
-        width.to_i.positive? && height.to_i.positive?
-      end
-
-      def [](key)
-        orientation if key == "%[orientation]"
-      end
-    end
+    ImageInfo = Struct.new(:width, :height, :orientation, keyword_init: true)
 
     private
 
-    def read_media
-      create_media_tempfile do |tempfile|
-        begin
-          info = media(tempfile)
-          if info&.valid?
-            yield info
-          else
-            logger.info "Skipping image analysis because ImageMagick doesn't support the file"
-            {}
-          end
-        ensure
-          tempfile.close
-        end
-      end
-    rescue Errno::ENOENT
-      logger.info "Skipping image analysis because ImageMagick isn't installed"
-      {}
+    def analysis_name
+      "image analysis"
+    end
+
+    def tool_name
+      "ImageMagick"
+    end
+
+    def media_supported?(info)
+      info.present? && info.width.positive? && info.height.positive?
     end
 
     def media_from_path(path)
@@ -97,7 +82,7 @@ module ActiveStorageValidations
     # BottomLeft (4) only mirror it.
     QUARTER_TURN_ORIENTATIONS = %w[ LeftTop RightTop RightBottom LeftBottom ].freeze
     def rotated_image?(image)
-      QUARTER_TURN_ORIENTATIONS.include?(image["%[orientation]"])
+      QUARTER_TURN_ORIENTATIONS.include?(image.orientation)
     end
 
     def supported?

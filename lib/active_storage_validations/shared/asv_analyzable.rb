@@ -202,16 +202,18 @@ module ActiveStorageValidations
       end
     end
 
+    # Compared up to the slash only: React Native apps declare a bare "image".
     def metadata_analyzer_for(attachable, blob = nil)
       content_type = analyzable_content_type(attachable, blob)
-      return pdf_analyzer_for(attachable) if content_type == "application/pdf"
 
-      case content_type.to_s.split("/").first
-      when "image" then image_analyzer_for(attachable)
-      when "video" then video_analyzer_for(attachable)
-      when "audio" then audio_analyzer_for(attachable)
-      else fallback_analyzer_for(attachable)
+      analyzer = case content_type.to_s.split("/").first
+      when "image" then image_analyzer
+      when "video" then Analyzer::VideoAnalyzer
+      when "audio" then Analyzer::AudioAnalyzer
+      else content_type == "application/pdf" ? Analyzer::PdfAnalyzer : Analyzer::NullAnalyzer
       end
+
+      analyzer.new(attachable, **analyzer_timeout_options)
     end
 
     # Pick the analyzer from the declared type (downcased, parameters removed),
@@ -233,20 +235,12 @@ module ActiveStorageValidations
       marcel_content_type_from_filename(attachable)
     end
 
-    def pdf_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::PdfAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def image_analyzer_for(attachable)
+    # An unknown processor fails closed.
+    def image_analyzer
       case image_processor
-      when :mini_magick
-        ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick.new(attachable, **analyzer_timeout_options)
-      when :vips
-        ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips.new(attachable, **analyzer_timeout_options)
-      else
-        # Unknown processors must not return nil — `.metadata` would raise from
-        # valid? instead of failing closed.
-        fallback_analyzer_for(attachable)
+      when :mini_magick then Analyzer::ImageAnalyzer::ImageMagick
+      when :vips then Analyzer::ImageAnalyzer::Vips
+      else Analyzer::NullAnalyzer
       end
     end
 
@@ -257,7 +251,7 @@ module ActiveStorageValidations
       # README recommends. `:disabled` (Rails 8.1) only turns variants off, and
       # Rails tells apps without the image_processing gem to set it: their
       # images are analyzed with the default processor too. An unknown
-      # processor fails closed (#image_analyzer_for).
+      # processor fails closed (#image_analyzer).
       processor = ActiveStorage.variant_processor
       processor = DEFAULT_IMAGE_PROCESSOR if processor.nil? || processor == :disabled
       processor.is_a?(Class) ? image_processor_for_transformer(processor) : processor
@@ -279,25 +273,9 @@ module ActiveStorageValidations
       end
     end
 
-    def video_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::VideoAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def audio_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::AudioAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
-    def fallback_analyzer_for(attachable)
-      ActiveStorageValidations::Analyzer::NullAnalyzer.new(attachable, **analyzer_timeout_options)
-    end
-
     def content_type_analyzer_for(attachable)
-      case spoofing_protection_backend
-      when :magika
-        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::Magika.new(attachable, **analyzer_timeout_options)
-      else
-        ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File.new(attachable, **analyzer_timeout_options)
-      end
+      analyzer = spoofing_protection_backend == :magika ? Analyzer::ContentTypeAnalyzer::Magika : Analyzer::ContentTypeAnalyzer::File
+      analyzer.new(attachable, **analyzer_timeout_options)
     end
 
     # Passes raw validator +timeout:+ through to analyzers. Kept out of

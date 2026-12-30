@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "shared/asv_attachable"
+require_relative "asv_attachable_adapter"
 require_relative "shared/asv_commandable"
 require_relative "shared/asv_loggable"
 
@@ -12,7 +12,6 @@ module ActiveStorageValidations
   #
   # Heavily (not to say 100%) inspired by Rails own ActiveStorage::Analyzer
   class Analyzer
-    include ASVAttachable
     include ASVCommandable
     include ASVLoggable
 
@@ -35,14 +34,51 @@ module ActiveStorageValidations
 
     private
 
-    # Override this method in a concrete subclass. Have it yield a media object.
+    # Yields the media object read from the file. An analysis that cannot be made
+    # is logged and returns #skipped_analysis: it never raises from +valid?+.
     def read_media
+      create_media_tempfile do |tempfile|
+        result = media(tempfile)
+        media_supported?(result) ? yield(result) : skip_analysis(unsupported_reason(result))
+      end
+    rescue Errno::ENOENT
+      handle_missing_tool
+    end
+
+    # Override these in a concrete subclass, for the logs: "Skipping
+    # #{analysis_name} because #{tool_name} isn't installed".
+    def analysis_name
       raise NotImplementedError
+    end
+
+    def tool_name
+      raise NotImplementedError
+    end
+
+    def media_supported?(media)
+      media.present?
+    end
+
+    def unsupported_reason(_media)
+      "#{tool_name} doesn't support the file"
+    end
+
+    def handle_missing_tool
+      skip_analysis("#{tool_name} isn't installed")
+    end
+
+    def skip_analysis(reason)
+      logger.info "Skipping #{analysis_name} because #{reason}"
+      skipped_analysis
+    end
+
+    def skipped_analysis
+      {}
     end
 
     # Memoized even when the command produced nothing (nil): `@media ||=` ran
     # it again on the next call, so a file ffprobe could not read was probed
-    # twice (ASVFFProbable#read_media), a blob downloaded twice, and a command
+    # twice (#read_media), a blob downloaded twice, and a command
     # that hangs held the validation for twice its timeout.
     def media(tempfile)
       return @media if defined?(@media)
@@ -53,7 +89,7 @@ module ActiveStorageValidations
     end
 
     def media_attachable
-      @media_attachable ||= wrap_attachable(@attachable)
+      @media_attachable ||= ASVAttachableAdapter.wrap(@attachable)
     end
 
     # Tempfile the attachable is copied to when it has no usable path (blob,

@@ -34,9 +34,5 @@ module ActiveStorageValidations
     def magika_path
       ActiveStorage.paths[:magika] || "magika"
     end
-
-    def missing_backend_error
-      CommandLineToolNotInstalledError.new("magika command-line tool is not installed")
-    end
   end
 end

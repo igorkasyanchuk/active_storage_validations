@@ -40,7 +40,7 @@ RSpec.describe ActiveStorageValidations::ProcessableFileValidator do
     # The analyzer follows the declared type, normalized, and only falls back to
     # the type Rails identified for the blob when the declared one is blank or
     # generic.
-    [ "application/octet-stream", "IMAGE/PNG", "" ].each do |declared_type|
+    [ "application/octet-stream", "IMAGE/PNG", "image", "" ].each do |declared_type|
       context "when a processable image is declared as #{declared_type.inspect}" do
         subject(:record) { model.has_to_be_processable.attach(image) and model }
 

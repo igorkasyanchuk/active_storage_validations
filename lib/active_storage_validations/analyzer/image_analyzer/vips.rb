@@ -6,25 +6,34 @@ module ActiveStorageValidations
   class Analyzer::ImageAnalyzer::Vips < Analyzer::ImageAnalyzer
     private
 
+    def analysis_name
+      "image analysis"
+    end
+
+    def tool_name
+      "Vips"
+    end
+
     def read_media
-      create_media_tempfile do |tempfile|
-        begin
-          if media(tempfile)
-            yield media(tempfile)
-          else
-            logger.info "Skipping image analysis because Vips doesn't support the file"
-            {}
-          end
-        ensure
-          # Best-effort: avoid unlinking the tempfile while a timed-out FFI load
-          # may still be using the path.
-          wait_for_vips_load_thread
-          tempfile.close
-        end
-      end
+      super
     rescue ::Vips::Error => error
       logger.error "Skipping image analysis due to a Vips error: #{error.message}"
-      {}
+      skipped_analysis
+    end
+
+    # Best-effort: avoid deleting the tempfile while a timed-out FFI load may
+    # still be using the path.
+    def create_media_tempfile
+      super do |tempfile|
+        yield tempfile
+      ensure
+        wait_for_vips_load_thread
+      end
+    end
+
+    # Not +present?+, which Vips::Image looks up among the libvips operations.
+    def media_supported?(image)
+      !image.nil?
     end
 
     def media_from_path(path)
