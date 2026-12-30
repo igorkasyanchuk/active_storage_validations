@@ -41,10 +41,9 @@ RSpec.shared_examples "ASVAttachable" do
     )
   end
 
-  # Rails 7.1+ hands the files of an earlier, unsaved #attach back as new
-  # blobs that are not uploaded yet. Rails 7.0 keeps the first file twice,
-  # once as a blob it never uploads: attachment_missing is right there.
-  context "when #attach is called twice before validation", if: Rails.gem_version >= Gem::Version.new("7.1.0.rc1") do
+  # Rails hands the files of an earlier, unsaved #attach back as new blobs
+  # that are not uploaded yet.
+  context "when #attach is called twice before validation" do
     let(:second_file) do
       file_matching_requirements.merge(
         io: open_fixture(file_matching_requirements[:io].path),

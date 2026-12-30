@@ -124,8 +124,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::ImageMagick, i
     # selector: summer%20dress.png[0] was "summer<20 spaces>0ress.png".
     context "when the filename contains a %" do
       let(:dir) { Pathname.new(Dir.mktmpdir) }
-      # A Hash io on that file (File / Pathname attachables need Rails 7.1):
-      # its path is handed to ImageMagick as it is.
+      # The path of a Hash io is handed to ImageMagick as it is.
       let(:path) { dir.join("summer%20dress.png").tap { |file| FileUtils.cp(Rails.root.join("public", "image_150x150.png"), file) } }
       let(:attachable) { { io: open_fixture(path), filename: "summer%20dress.png", content_type: "image/png" } }
 

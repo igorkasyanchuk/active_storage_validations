@@ -38,40 +38,12 @@ RSpec.describe ActiveStorageValidations::ASVAttachable do
     io.close unless io.closed?
   end
 
-  file_attachments_supported = Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-
   shared_examples "rejects an unknown attachable" do
     describe "something else" do
       let(:attachable) { 42 }
 
       it "raises ArgumentError" do
         expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-      end
-    end
-  end
-
-  shared_examples "rejects File and Pathname when unsupported" do
-    context "when File attachments are not supported" do
-      before do
-        allow(validator).to receive(:supports_file_attachment?).and_return(false)
-      end
-
-      describe "File object" do
-        let(:attachable) { open_fixture(png_path, "rb") }
-
-        after { close_io(attachable) }
-
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
-
-      describe "Pathname object" do
-        let(:attachable) { Pathname.new(png_path) }
-
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
       end
     end
   end
@@ -122,29 +94,16 @@ RSpec.describe ActiveStorageValidations::ASVAttachable do
 
       after { close_io(attachable) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png content type"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png content type"
     end
 
     describe "Pathname object" do
       let(:attachable) { Pathname.new(png_path) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png content type"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png content type"
     end
 
     it_behaves_like "rejects an unknown attachable"
-    it_behaves_like "rejects File and Pathname when unsupported"
   end
 
   describe "#attachable_content_type" do
@@ -209,29 +168,16 @@ RSpec.describe ActiveStorageValidations::ASVAttachable do
 
       after { close_io(attachable) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png content type without parameters"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png content type without parameters"
     end
 
     describe "Pathname object" do
       let(:attachable) { Pathname.new(png_path) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png content type without parameters"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png content type without parameters"
     end
 
     it_behaves_like "rejects an unknown attachable"
-    it_behaves_like "rejects File and Pathname when unsupported"
   end
 
   describe "#content_type_without_parameters" do
@@ -332,28 +278,15 @@ RSpec.describe ActiveStorageValidations::ASVAttachable do
 
       after { close_io(attachable) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png filename"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png filename"
     end
 
     describe "Pathname object" do
       let(:attachable) { Pathname.new(png_path) }
 
-      if file_attachments_supported
-        it_behaves_like "returns the png filename"
-      else
-        it "raises ArgumentError" do
-          expect { result }.to raise_error(ArgumentError, /Could not find or build blob/)
-        end
-      end
+      it_behaves_like "returns the png filename"
     end
 
     it_behaves_like "rejects an unknown attachable"
-    it_behaves_like "rejects File and Pathname when unsupported"
   end
 end

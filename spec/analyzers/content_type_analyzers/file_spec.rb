@@ -154,21 +154,13 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
       describe "File object" do
         let(:attachable) { media_io }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_content_type }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_content_type }
       end
 
       describe "Pathname object" do
         let(:attachable) { Pathname.new(media_path) }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_content_type }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_content_type }
       end
 
       describe "something else" do
@@ -304,8 +296,7 @@ RSpec.describe ActiveStorageValidations::Analyzer::ContentTypeAnalyzer::File do
         File.chmod(0o755, path)
       end
     end
-    # A Hash io on the link (File / Pathname attachables need Rails 7.1): its
-    # path is handed to `file` as it is.
+    # The path of a Hash io is handed to `file` as it is.
     let(:attachable) { { io: open_fixture(link), filename: "avatar.png", content_type: "image/png" } }
 
     around do |example|

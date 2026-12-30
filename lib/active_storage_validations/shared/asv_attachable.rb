@@ -81,13 +81,12 @@ module ActiveStorageValidations
       end
     end
 
-    # Rails 7.1+ `Many#attach` hands the blobs of an earlier, unsaved `attach`
+    # `Many#attach` hands the blobs of an earlier, unsaved `attach`
     # back as attachables: new records, not uploaded yet, so analyzing them
     # downloaded nothing (ActiveStorage::FileNotFoundError, attachment_missing).
     # The attachable each one was built from waits in `pending_uploads`.
     def pending_upload_attachable(changes, attachable)
       return attachable unless attachable.is_a?(ActiveStorage::Blob) && attachable.new_record?
-      return attachable unless changes.respond_to?(:pending_uploads)
 
       changes.pending_uploads.find { |upload| upload.blob.equal?(attachable) }&.attachable || attachable
     end
@@ -136,14 +135,7 @@ module ActiveStorageValidations
     end
 
     def wrap_attachable(attachable)
-      ASVAttachableAdapter.wrap(attachable, file_supported: supports_file_attachment?)
-    end
-
-    # Check if the current Rails version supports File or Pathname attachment
-    #
-    # https://github.com/rails/rails/blob/7-1-stable/activestorage/CHANGELOG.md#rails-710rc1-september-27-2023
-    def supports_file_attachment?
-      Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
+      ASVAttachableAdapter.wrap(attachable)
     end
 
     # Retrieve the content_type from the file name only

@@ -49,19 +49,16 @@ RSpec.describe ActiveStorageValidations::Analyzer do
       it { expect(payload).to include(file_payload) }
     end
 
-    # File and Pathname attachables need Rails 7.1.
-    if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-      context "with a File" do
-        let(:attachable) { open_fixture(path, "rb") }
+    context "with a File" do
+      let(:attachable) { open_fixture(path, "rb") }
 
-        it { expect(payload).to include(file_payload) }
-      end
+      it { expect(payload).to include(file_payload) }
+    end
 
-      context "with a Pathname" do
-        let(:attachable) { path }
+    context "with a Pathname" do
+      let(:attachable) { path }
 
-        it { expect(payload).to include(file_payload) }
-      end
+      it { expect(payload).to include(file_payload) }
     end
 
     context "with an io that does not know its size" do

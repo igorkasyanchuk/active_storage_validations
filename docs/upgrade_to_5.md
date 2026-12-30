@@ -2,9 +2,9 @@
 
 **TL;DR: most applications bump the gem and keep the same code.**
 
-- Same Ruby (`>= 3.3`) and Rails (`>= 7.0.1`) as 4.x. One new system requirement: `content_type` `spoofing_protection` with the default `:file` backend needs `file` 5.26 (2016) or later, see [below](#file-526-for-spoofing_protection)
+- Rails 7.2 or later (7.0 and 7.1 are dropped), same Ruby (`>= 3.3`) as 4.x. One new system requirement: `content_type` `spoofing_protection` with the default `:file` backend needs `file` 5.26 (2016) or later, see [below](#file-526-for-spoofing_protection)
 - No validator, option, matcher method, or I18n key was renamed or removed
-- The breaking changes are edge cases: custom messages interpolating undocumented options, options that already crashed at runtime or were silently ignored, empty authorized lists, and analysis failures that now fail closed
+- The other breaking changes are edge cases: custom messages interpolating undocumented options, options that already crashed at runtime or were silently ignored, empty authorized lists, and analysis failures that now fail closed
 - Most fixes found while preparing 5.0 already shipped in 4.2.0. Coming from 4.2, only the breaking changes below and the few v5-only changes apply; coming from 4.1 or earlier, also read [Fixes that can change validation results](#fixes-that-can-change-validation-results)
 
 ## Do I need to change anything?
@@ -13,6 +13,7 @@ Go through this table. If no row matches, you are done.
 
 | If your app… | Then… | Details |
 | --- | --- | --- |
+| Runs Rails 7.0 or 7.1 | Upgrade to Rails 7.2+, or stay on 4.2 | [Rails 7.2 or later](#rails-72-or-later) |
 | Has a custom `message:` (or a gem I18n key overridden in your locales) interpolating a raw option such as `%{less_than}` | Use the documented value (`%{max}`, `%{min}`, `%{exact}`, …) | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Reads raw options (`less_than_or_equal_to`, `width`, …) from `errors.details` | Read the documented value, or the option from the model | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Passes an endless / beginless Range (`between: 1.kilobyte..`, `width: { in: 100.. }`) | Use a single-bound option | [Unbounded ranges](#unbounded-between--dimension-ranges) |
@@ -32,7 +33,13 @@ Go through this table. If no row matches, you are done.
 
 Optional, ops only: three analyzer fixes change cached metadata, so blobs analyzed under 4.x can be re-analyzed. See [Already-analyzed blobs](#already-analyzed-blobs-optional).
 
-## Breaking changes (edge cases)
+## Breaking changes
+
+### Rails 7.2 or later
+
+**Who is affected?** Applications on Rails 7.0 or 7.1. The Rails team stopped fixing security issues in them in April and October 2025.
+
+Bundler does not install 5.x on those versions: it keeps 4.2, which holds every fix of this release that is not a breaking change. Upgrade Rails first, then the gem.
 
 ### Validator options are no longer forwarded to `errors.add`
 
@@ -374,12 +381,13 @@ The `:file` backend (`spoofing_protection: true` / `:file`) now runs `file -E -P
 
 ### Image analyzer default when Rails has not set a processor
 
-When `ActiveStorage.variant_processor` is unset, image analyzers now fall back to `:vips` instead of `:mini_magick` (matching the README recommendation and Rails 7.1+). A fully booted Rails app still uses whatever Rails set (`:mini_magick` on 7.0, `:vips` on 7.1+). Set `config.active_storage.variant_processor = :mini_magick` to keep ImageMagick.
+When `ActiveStorage.variant_processor` is unset, image analyzers now fall back to `:vips` instead of `:mini_magick` (matching the README recommendation and Rails). A fully booted Rails app still uses whatever Rails set (`:vips`, unless your `load_defaults` or your configuration says `:mini_magick`). Set `config.active_storage.variant_processor = :mini_magick` to keep ImageMagick.
 
 ### Internal API removals
 
 Only relevant if you monkey-patch the gem:
 
+- `ASVAttachableAdapter.wrap` no longer takes `file_supported:`, and `ASVAttachable#supports_file_attachment?` is removed: every supported Rails attaches `File` and `Pathname` objects
 - `ASVAttachableAdapter` handlers expose only `content_type`, `filename` and `with_media_path(tempfile, max_bytes: nil)`; `read` / `rewind` are gone
 - `ASVAttachable#attachable_io`, `#rewind_attachable_io`, `#attachable_content_type_rails_like`, `#supports_pathname_attachment?` and `#attachable_media_type` are removed. `ASVAnalyzable#metadata_analyzer_for` / `#generate_metadata_for` take the blob as an optional last argument
 - `ASVOptionable#flatten_options` returns only the validator check options

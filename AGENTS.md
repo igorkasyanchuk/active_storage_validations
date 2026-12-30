@@ -60,12 +60,12 @@ require "active_storage_validations/matchers"
 ## Supported Versions (v4+)
 
 - Ruby `>= 3.3` (CI also covers 3.4 and 4.0)
-- Rails `>= 7.0.1` (6.1 and 7.0.0 dropped)
+- Rails `>= 7.2` (7.0 and 7.1 dropped in v5)
 - See `docs/upgrade_to_4.md`, `docs/upgrade_to_5.md` and the 5.0.0 section of `CHANGES.md`
 
 ### Behavior changes (v5)
 
-Same Ruby / Rails support as v4. `errors.add` receives only the documented values (`ASVErrorable`; custom messages interpolating raw options raise), unbounded static `between:` / `dimension` `in:` ranges and non-exact `aspect_ratio` values raise at boot, empty `content_type` / `aspect_ratio` lists fail closed, `with_audio` fails closed on empty analyzer metadata, a failed spoofing analysis adds `content_type_analysis_failed`, invalid comparison / `limit` bounds, `with_audio` `with:` and `timeout:` values raise at boot (Proc results when evaluated), and a comparison Proc returning `nil` sets no bound. Migration steps: `docs/upgrade_to_5.md`. Do not soften these back to the 4.x behavior without a project decision.
+Same Ruby support as v4, Rails 7.2+. `errors.add` receives only the documented values (`ASVErrorable`; custom messages interpolating raw options raise), unbounded static `between:` / `dimension` `in:` ranges and non-exact `aspect_ratio` values raise at boot, empty `content_type` / `aspect_ratio` lists fail closed, `with_audio` fails closed on empty analyzer metadata, a failed spoofing analysis adds `content_type_analysis_failed`, invalid comparison / `limit` bounds, `with_audio` `with:` and `timeout:` values raise at boot (Proc results when evaluated), and a comparison Proc returning `nil` sets no bound. Migration steps: `docs/upgrade_to_5.md`. Do not soften these back to the 4.x behavior without a project decision.
 
 ### FormBuilder `accept` inference (v4)
 
@@ -113,15 +113,11 @@ SimpleCov runs unless `NO_COVERAGE=1`. `minimum_coverage` is 50 locally so a tar
 There is **no Appraisal gem**. Pin Rails with Gemfiles under `gemfiles/`:
 
 ```bash
-BUNDLE_GEMFILE=gemfiles/rails_7_0_1.gemfile bundle
-BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_8_1.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_next.gemfile bundle
 
-BUNDLE_GEMFILE=gemfiles/rails_7_0_1.gemfile bundle exec rake spec
-BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_8_1.gemfile bundle exec rake spec
@@ -280,7 +276,7 @@ Each layer's pitfalls are in its own rule. Read the matching file before editing
 
 A new pitfall goes in the rule of its layer, one bullet: what must hold, and what broke without it. Only those that hold for the whole gem stay here:
 
-- Do not reintroduce Rails `< 7.0.1` or Ruby `< 3.3` support without an explicit project decision
+- Do not reintroduce Rails `< 7.2` or Ruby `< 3.3` support without an explicit project decision
 - Do not auto-require matchers from the main gem entrypoint
 - Do not re-enable Active Storage previewers in the dummy app without adding `image_processing`
 - Railtie must not use `after: :load_config_initializers` (stack overflow; see comment in `railtie.rb`)

@@ -15,13 +15,11 @@ module ActiveStorageValidations
   # +with_media_path(tempfile, max_bytes:)+ lets an analyzer that only inspects
   # the beginning of a file (libmagic) avoid downloading / copying all of it.
   class ASVAttachableAdapter
-    def self.wrap(attachable, file_supported:)
-      handler_class_for(attachable).new(attachable, file_supported: file_supported)
+    def self.wrap(attachable)
+      handler_class_for(attachable).new(attachable)
     end
 
     # Filename for error options. Unknown types return nil (never raise).
-    # File / Pathname are always accepted here so a validation error can name
-    # the file even on Rails versions that cannot attach them.
     def self.filename_for(file)
       case file
       when ActiveStorage::Attached, ActiveStorage::Attachment
@@ -29,7 +27,7 @@ module ActiveStorageValidations
       else
         return unless known?(file)
 
-        wrap(file, file_supported: true).filename
+        wrap(file).filename
       end
     end
 
@@ -52,9 +50,8 @@ module ActiveStorageValidations
     private_class_method :handler_class_for
 
     class Base
-      def initialize(attachable, file_supported:)
+      def initialize(attachable)
         @attachable = attachable
-        @file_supported = file_supported
       end
 
       def content_type
@@ -183,8 +180,8 @@ module ActiveStorageValidations
     end
 
     class SignedId < Blob
-      def initialize(attachable, file_supported:)
-        super(ActiveStorage::Blob.find_signed!(attachable), file_supported: file_supported)
+      def initialize(attachable)
+        super(ActiveStorage::Blob.find_signed!(attachable))
       end
     end
 
@@ -234,11 +231,6 @@ module ActiveStorageValidations
     end
 
     class FileLike < Base
-      def initialize(attachable, file_supported:)
-        super
-        raise_unsupported unless file_supported
-      end
-
       def content_type
         marcel_content_type
       end
@@ -273,7 +265,7 @@ module ActiveStorageValidations
     end
 
     class Unsupported < Base
-      def initialize(attachable, file_supported:)
+      def initialize(attachable)
         super
         raise_unsupported
       end

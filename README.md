@@ -49,7 +49,7 @@ This gem is doing it right for you! Just use `validates :avatar, attached: true,
 
 ### Installation
 
-Active Storage Validations work with Rails 7.0.1 onwards and Ruby 3.3 onwards. Add this line to your application's Gemfile:
+Active Storage Validations work with Rails 7.2 onwards and Ruby 3.3 onwards. Add this line to your application's Gemfile:
 
 ```ruby
 gem 'active_storage_validations'
@@ -128,7 +128,7 @@ MISSING  pdfinfo: Contract#document
 
 The `content_type` rules tell the task which files an attachment accepts: `dimension` next to `content_type: :png` only needs the image library. Without such a rule (or with a Proc or a conditional one), a missing tool that only some types of file need is a `WARNING`, and does not make the task fail.
 
-In a Docker build, run it like `assets:precompile`, without the real credentials: `RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails active_storage_validations:check` (Rails 7.1+). Our [CI workflow](https://github.com/igorkasyanchuk/active_storage_validations/blob/master/.github/workflows/main.yml) shows how to install ImageMagick 7 and Magika from their releases.
+In a Docker build, run it like `assets:precompile`, without the real credentials: `RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails active_storage_validations:check`. Our [CI workflow](https://github.com/igorkasyanchuk/active_storage_validations/blob/master/.github/workflows/main.yml) shows how to install ImageMagick 7 and Magika from their releases.
 
 ### Configuration
 
@@ -1050,7 +1050,7 @@ The `pages` validator error messages expose 5 values that you can use:
 - [Upgrading to 2.x](docs/upgrade_to_2.md)
 - [Upgrading to 3.x](docs/upgrade_to_3.md)
 - [Upgrading to 4.x](docs/upgrade_to_4.md)
-- [Upgrading to 5.x](docs/upgrade_to_5.md) — same Ruby / Rails as 4.x; most apps bump the gem and keep the same code
+- [Upgrading to 5.x](docs/upgrade_to_5.md) — needs Rails 7.2+ (same Ruby as 4.x); most apps bump the gem and keep the same code
 
 ## Internationalization (I18n)
 
@@ -1336,8 +1336,6 @@ Before submitting your pull request, run the tests to make sure everything works
 
 To run the gem tests, launch the following commands in the root folder of gem repository:
 
-* `BUNDLE_GEMFILE=gemfiles/rails_7_0_1.gemfile bundle exec rake spec` to run for Rails 7.0.1
-* `BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle exec rake spec` to run for Rails 7.1
 * `BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake spec` to run for Rails 7.2
 * `BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake spec` to run for Rails 8.0
 * `BUNDLE_GEMFILE=gemfiles/rails_8_1.gemfile bundle exec rake spec` to run for Rails 8.1
@@ -1346,14 +1344,10 @@ To run the gem tests, launch the following commands in the root folder of gem re
 Snippet to run in console:
 
 ```bash
-BUNDLE_GEMFILE=gemfiles/rails_7_0_1.gemfile bundle
-BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_8_1.gemfile bundle
 BUNDLE_GEMFILE=gemfiles/rails_next.gemfile bundle
-BUNDLE_GEMFILE=gemfiles/rails_7_0_1.gemfile bundle exec rake spec
-BUNDLE_GEMFILE=gemfiles/rails_7_1.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_7_2.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_8_0.gemfile bundle exec rake spec
 BUNDLE_GEMFILE=gemfiles/rails_8_1.gemfile bundle exec rake spec

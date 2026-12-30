@@ -354,11 +354,7 @@ RSpec.shared_examples "works fine with attachables" do
               end
             end
 
-            if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-              it { is_expected_to_be_valid }
-            else
-              it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-            end
+            it { is_expected_to_be_valid }
           end
 
           describe "Pathname object" do
@@ -376,11 +372,7 @@ RSpec.shared_examples "works fine with attachables" do
               end
             end
 
-            if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-              it { is_expected_to_be_valid }
-            else
-              it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-            end
+            it { is_expected_to_be_valid }
           end
 
           describe "something else" do

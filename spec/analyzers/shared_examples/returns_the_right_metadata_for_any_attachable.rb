@@ -258,54 +258,44 @@ RSpec.shared_examples "returns the right metadata for any attachable" do
       describe "File object" do
         let(:attachable) { media_io }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_metadata }
-          it { is_expected_to_read_the_file_in_place }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_metadata }
+        it { is_expected_to_read_the_file_in_place }
       end
 
       describe "Pathname object" do
         let(:attachable) { Pathname.new(media_path) }
 
-        if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-          it { is_expected_to_return_the_right_metadata }
-          it { is_expected_to_read_the_file_in_place }
-        else
-          it { is_expected_to_raise_error(ArgumentError, "Could not find or build blob: expected attachable, got #{attachable.inspect}") }
-        end
+        it { is_expected_to_return_the_right_metadata }
+        it { is_expected_to_read_the_file_in_place }
       end
 
-      if Rails.gem_version >= Gem::Version.new("7.1.0.rc1")
-        # A relative path must not be read as a command-line option (`-…`) or
-        # an ffmpeg protocol (`clip:…`) by the analyzer commands.
-        describe "relative paths" do
-          around do |example|
-            Dir.mktmpdir do |dir|
-              FileUtils.cp(media_path, File.join(dir, relative_filename))
-              Dir.chdir(dir) { example.run }
-            end
+      # A relative path must not be read as a command-line option (`-…`) or
+      # an ffmpeg protocol (`clip:…`) by the analyzer commands.
+      describe "relative paths" do
+        around do |example|
+          Dir.mktmpdir do |dir|
+            FileUtils.cp(media_path, File.join(dir, relative_filename))
+            Dir.chdir(dir) { example.run }
           end
+        end
 
-          # `~$…` is an Office lock file name, not a home directory.
-          %w[-%s clip:%s ~$%s].each do |pattern|
-            context "when the filename looks like #{format(pattern, "file")}" do
-              let(:relative_filename) { format(pattern, media_filename) }
+        # `~$…` is an Office lock file name, not a home directory.
+        %w[-%s clip:%s ~$%s].each do |pattern|
+          context "when the filename looks like #{format(pattern, "file")}" do
+            let(:relative_filename) { format(pattern, media_filename) }
 
-              describe "File object" do
-                let(:attachable) { open_fixture(relative_filename) }
+            describe "File object" do
+              let(:attachable) { open_fixture(relative_filename) }
 
-                it { is_expected_to_return_the_right_metadata }
-                it { is_expected_to_read_the_file_in_place }
-              end
+              it { is_expected_to_return_the_right_metadata }
+              it { is_expected_to_read_the_file_in_place }
+            end
 
-              describe "Pathname object" do
-                let(:attachable) { Pathname.new(relative_filename) }
+            describe "Pathname object" do
+              let(:attachable) { Pathname.new(relative_filename) }
 
-                it { is_expected_to_return_the_right_metadata }
-                it { is_expected_to_read_the_file_in_place }
-              end
+              it { is_expected_to_return_the_right_metadata }
+              it { is_expected_to_read_the_file_in_place }
             end
           end
         end

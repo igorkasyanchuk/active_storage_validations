@@ -26,7 +26,7 @@ RSpec.describe ActiveStorageValidations do
     end
 
     # Only stdout is compared: Ruby may warn on stderr about the Rails version
-    # under test (Rails 7.0 loads tsort, no longer a default gem on Ruby 4.1).
+    # under test.
     it "loads the Rails integration it needs" do
       output, errors, status = result
 

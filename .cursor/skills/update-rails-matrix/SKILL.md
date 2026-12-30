@@ -16,7 +16,7 @@ description: >-
 
 # Update the Rails / Ruby test matrix
 
-The gem claims a supported range in `active_storage_validations.gemspec` (Ruby `>= 3.3.0`, Rails `>= 7.0.1` at the time of writing). CI tests that claim with a matrix of `gemfiles/rails_X_Y.gemfile` × Ruby × image processor in `.github/workflows/main.yml`. The root `Gemfile` is the local default (exact Rails pin) and also feeds the linters and bench jobs. Keeping the matrix current means keeping three layers in line:
+The gem claims a supported range in `active_storage_validations.gemspec` (Ruby `>= 3.3.0`, Rails `>= 7.2.0` at the time of writing). CI tests that claim with a matrix of `gemfiles/rails_X_Y.gemfile` × Ruby × image processor in `.github/workflows/main.yml`. The root `Gemfile` is the local default (exact Rails pin) and also feeds the linters and bench jobs. Keeping the matrix current means keeping three layers in line:
 
 1. **Upstream**: which Rails series and Ruby versions exist, their latest patch, and whether they are still maintained.
 2. **Claims**: gemspec floors, the README support sentence, `docs/upgrade_to_X.md`.
@@ -39,7 +39,7 @@ It queries rubygems.org (Rails releases and the minimum Ruby of each one), endof
 | Needs a project decision | EOL Rails series or Ruby still tested | Propose, don't act. See below |
 | Worth a look | empirical excludes, coverage job not on the newest series | Mention, act only with evidence |
 
-Why EOL removals are the user's call: an EOL series stays in CI because the gemspec still claims it. Dropping it alone would ship untested "support". Dropping it properly means raising the gemspec floor, which is a breaking change (CHANGES BREAKING entry, `docs/upgrade_to_X.md`, the README sentence "work with Rails 7.0.1 onwards and Ruby 3.3 onwards"). AGENTS.md also says not to change those floors without a project decision. Drop oldest-first: removing a middle series leaves a gap nobody tests.
+Why EOL removals are the user's call: an EOL series stays in CI because the gemspec still claims it. Dropping it alone would ship untested "support". Dropping it properly means raising the gemspec floor, which is a breaking change (CHANGES BREAKING entry, `docs/upgrade_to_X.md`, the README sentence "work with Rails 7.2 onwards and Ruby 3.3 onwards"). AGENTS.md also says not to change those floors without a project decision. Drop oldest-first: removing a middle series leaves a gap nobody tests.
 
 If the user asked for something narrow ("bump 7.2"), do that, and list other findings in one line each instead of acting on them. If the plan includes additive or decision items, show a short before/after table before editing. Routine-only plans can go straight ahead.
 
@@ -104,7 +104,7 @@ In `.github/workflows/main.yml`:
 
 - `matrix.ruby`: every non-EOL stable Ruby series at or above the gemspec floor. Quote them (`'4.0'`): YAML reads an unquoted `4.0` as a number, and setup-ruby then gets `4`, which resolves to the newest 4.x.
 - `matrix.gemfile`: one entry per file in `gemfiles/`.
-- `exclude`: combinations below a Rails series' minimum Ruby (the assess grid shows them), plus empirical incompatibilities. Keep an existing exclude unless you verified the combination, and record why next to each one you add. Ruby 4.0 × rails_7_0_1 was excluded with no reason given; it only failed because the Rakefile's `rdoc/task` was missing, and is tested since rdoc became a development dependency. When adding a new Ruby series, run the oldest gemfile on it locally if that Ruby is installed, to decide whether it needs an exclude.
+- `exclude`: combinations below a Rails series' minimum Ruby (the assess grid shows them), plus empirical incompatibilities. Keep an existing exclude unless you verified the combination, and record why next to each one you add. When adding a new Ruby series, run the oldest gemfile on it locally if that Ruby is installed, to decide whether it needs an exclude.
 - `linters` job `ruby-version`: same exact version as `.ruby-version`. Its comment calls it the recommended Ruby for the root Gemfile.
 - The coverage upload `if:` and the AGENTS.md sentence about it stay in sync.
 - `.github/workflows/bench.yml` (`ruby-version: "3.4"`) also uses the root Gemfile. Change it only if asked, since `benchmark/BASELINE.md` was recorded on it.

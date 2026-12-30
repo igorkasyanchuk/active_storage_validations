@@ -38,8 +38,8 @@ RSpec.describe "Matchers used from Minitest" do
         extend ActiveStorageValidations::Matchers
         CLASS_LEVEL_MATCHER = validate_size_of(:less_than).less_than(2.kilobytes)
 
-        # On Rails 7.0 the rspec-rails railtie defines an empty RSpec module:
-        # what matters is that no RSpec runner, mocks nor expectations exist.
+        # The rspec-rails railtie may define an empty RSpec module: what matters
+        # is that no RSpec runner, mocks nor expectations exist.
         test "RSpec is not loaded" do
           assert_nil defined?(::RSpec::Core)
           assert_nil defined?(::RSpec::Mocks)
