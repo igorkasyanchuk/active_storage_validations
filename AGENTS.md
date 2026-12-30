@@ -44,8 +44,8 @@ docs/upgrade_to_*.md                       # Upgrade guides
 | `ASVAttachable` | Loop attachables/blobs; metadata validation path |
 | `ASVAnalyzable` | Pick analyzer; cache results on blob custom metadata (`asv_*`) |
 | `ASVCommandable` | Timed external commands with process-group kill (`command_timeout`) |
-| `ASVErrorable` | `add_error` with `validator_type`, `filename`, bounds |
-| `ASVOptionable` | Flatten options; evaluate Proc options |
+| `ASVErrorable` | `add_error` with `validator_type`, `filename`, resolved bounds; check / configuration options are not forwarded |
+| `ASVOptionable` | Keep the validator check options (`AVAILABLE_CHECKS`) and evaluate their Procs |
 | `ASVSymbolizable` | Map validator class → error symbol (`:content_type`, …) |
 | `ASVLoggable` | `Rails.logger` helper used by analyzers |
 
@@ -61,7 +61,11 @@ require "active_storage_validations/matchers"
 
 - Ruby `>= 3.3` (CI also covers 3.4 and 4.0)
 - Rails `>= 7.0.1` (6.1 and 7.0.0 dropped)
-- See `docs/upgrade_to_4.md` and the Unreleased section of `CHANGES.md`
+- See `docs/upgrade_to_4.md`, `docs/upgrade_to_5.md` and the 5.0.0 section of `CHANGES.md`
+
+### Behavior changes (v5)
+
+Same Ruby / Rails support as v4. `errors.add` receives only the documented values (`ASVErrorable`; custom messages interpolating raw options raise), unbounded static `between:` / `dimension` `in:` ranges and non-exact `aspect_ratio` values raise at boot, empty `content_type` / `aspect_ratio` lists fail closed, `with_audio` fails closed on empty analyzer metadata, a failed spoofing analysis adds `content_type_analysis_failed`, invalid comparison / `limit` bounds, `with_audio` `with:` and `timeout:` values raise at boot (Proc results when evaluated), and a comparison Proc returning `nil` sets no bound. Migration steps: `docs/upgrade_to_5.md`. Do not soften these back to the 4.x behavior without a project decision.
 
 ### FormBuilder `accept` inference (v4)
 
@@ -133,9 +137,9 @@ IMAGE_PROCESSOR=vips bundle exec rake spec
 IMAGE_PROCESSOR=mini_magick bundle exec rake spec
 ```
 
-`spec/rails_helper.rb` sets `config.active_storage.variant_processor` from `IMAGE_PROCESSOR` and disables Active Storage previewers (so CI does not need the `image_processing` gem). Unset locally: validators use MiniMagick (ASV default) and both image-analyzer unit specs run. When `IMAGE_PROCESSOR` is set, examples tagged `image_processor: :vips` / `:mini_magick` for the other processor are excluded (not pending).
+`spec/rails_helper.rb` sets `config.active_storage.variant_processor` from `IMAGE_PROCESSOR` and disables Active Storage previewers (so CI does not need the `image_processing` gem). Unset locally: validators use libvips (ASV default) and both image-analyzer unit specs run. When `IMAGE_PROCESSOR` is set, examples tagged `image_processor: :vips` / `:mini_magick` for the other processor are excluded (not pending).
 
-Live Magika examples are gated with `magika_cli_available?` (`FixtureFiles` in `spec/support/files.rb`); most Magika unit specs stub the CLI. Fixture IOs go through `open_fixture` / `register_fixture_io` and are closed after each example.
+Live Magika examples are gated with `magika_cli_available?` (`FixtureFiles` in `spec/support/files.rb`); most Magika unit specs stub the CLI. Each Magika run loads its model (~2.5s): a group with many live examples uses `magika_batch(paths)` (`spec/support/magika_batch.rb`), which runs the real CLI once on all its fixtures and answers each analyzer call with that file's entry. Do not add per-example live Magika calls to the spoofing matrix (it took 7 of the suite's 8 minutes). Fixture IOs go through `open_fixture` / `register_fixture_io` and are closed after each example.
 
 ### Benchmarks
 
@@ -246,7 +250,7 @@ IMAGE_PROCESSOR=vips bundle exec rake spec               # with mini_magick too,
 |-----|------|
 | User guide | `README.md` |
 | Changelog | `CHANGES.md` |
-| Upgrade to 2.x / 3.x / 4.x | `docs/upgrade_to_2.md`, `docs/upgrade_to_3.md`, `docs/upgrade_to_4.md` |
+| Upgrade to 2.x / 3.x / 4.x / 5.x | `docs/upgrade_to_2.md`, `docs/upgrade_to_3.md`, `docs/upgrade_to_4.md`, `docs/upgrade_to_5.md` |
 | Commit messages | [`.cursor/rules/git.mdc`](.cursor/rules/git.mdc) (Conventional Commits; read when committing) |
 | `/commit` skill | [`.cursor/skills/commit/SKILL.md`](.cursor/skills/commit/SKILL.md) (Claude Code wrapper: [`.claude/skills/commit/SKILL.md`](.claude/skills/commit/SKILL.md)) |
 | Rails / Ruby test matrix updates | [`.cursor/skills/update-rails-matrix/SKILL.md`](.cursor/skills/update-rails-matrix/SKILL.md) (assess versions, bump gemfiles + CI) |
@@ -285,7 +289,7 @@ A new pitfall goes in the rule of its layer, one bullet: what must hold, and wha
 
 ## Read First When Contributing
 
-1. `README.md` (Contributing section) and `docs/upgrade_to_4.md`
+1. `README.md` (Contributing section), `docs/upgrade_to_4.md` and `docs/upgrade_to_5.md`
 2. `.cursor/rules/git.mdc` (commit / PR title format) and the rule of the layer you change (§ Pitfalls)
 3. `lib/active_storage_validations.rb` + `railtie.rb`
 4. A simple validator: `attached_validator.rb`
