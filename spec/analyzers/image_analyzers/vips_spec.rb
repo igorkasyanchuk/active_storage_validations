@@ -97,6 +97,8 @@ RSpec.describe ActiveStorageValidations::Analyzer::ImageAnalyzer::Vips, image_pr
     end
 
     it "returns empty metadata when libvips raises while reading the image" do
+      require "vips" # loaded by the analyzer otherwise, after this stub
+
       allow(analyzer).to receive(:rotated_image?).and_raise(::Vips::Error, "corrupt header")
       expect(analyzer.metadata).to eq({})
     end
