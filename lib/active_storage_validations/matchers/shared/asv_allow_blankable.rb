@@ -7,10 +7,6 @@ module ActiveStorageValidations
     module ASVAllowBlankable
       extend ActiveSupport::Concern
 
-      def initialize_allow_blankable
-        @allow_blank = nil
-      end
-
       def allow_blank
         @allow_blank = true
         self
@@ -23,9 +19,7 @@ module ActiveStorageValidations
       end
 
       def is_allowing_blank?
-        return true unless @allow_blank
-
-        attribute_validators.any? { |validator| validator.options[:allow_blank] }
+        !@allow_blank || attribute_validators.any? { |validator| validator.options[:allow_blank] }
       end
     end
   end

@@ -12,22 +12,11 @@ module ActiveStorageValidations
     class PagesValidatorMatcher < BaseComparisonValidatorMatcher
       include ASVTimeoutable
 
-      def initialize(attribute_name)
-        super
-        initialize_timeoutable
-      end
+      private
 
       def base_description
         "validate file number of pages of :#{@attribute_name}"
       end
-
-      def failure_message
-        message = [ "is expected to validate file number of pages of :#{@attribute_name}" ]
-        build_failure_message(message)
-        message.join("\n")
-      end
-
-      private
 
       def describe_value(value)
         "#{value} #{"page".pluralize(value)}"
@@ -37,18 +26,13 @@ module ActiveStorageValidations
         "pages"
       end
 
-      def smallest_measurement
-        1
-      end
-
+      # 0 pages is media_metadata_missing.
       def lowest_comparable_value
         1
       end
 
-      def mock_value_for(io, pages)
-        Matchers.mock_metadata(io, { pages: pages }) do
-          yield
-        end
+      def mock_value(pages, &block)
+        Matchers.mock_metadata(io, { pages: pages }, &block)
       end
     end
   end

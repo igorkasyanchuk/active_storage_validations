@@ -91,12 +91,9 @@ class ContentType::Matcher < ApplicationRecord
   validates :several_validators_with_same_message, content_type: { with: :pdf, message: "Not authorized file type." }
   validates :several_validators_with_same_message, content_type: { in: %i[pdf png], message: "Not authorized file type." }
 
-  most_common_mime_types.reject { |common_mime_type| common_mime_type[:type] == :ogv } # issue with ogv
-                        .each do |content_type|
+  most_common_mime_types.each do |content_type|
     has_one_attached :"#{content_type[:media]}_#{content_type[:type]}"
     validates :"#{content_type[:media]}_#{content_type[:type]}",
               content_type: content_type[:type]
   end
-  has_one_attached :video_ogv
-  validates :video_ogv, content_type: [ "video/theora" ]
 end

@@ -31,11 +31,13 @@
     - `content_type` `spoofing_protection` with the `:file` backend downloads only the first MiB of persisted blobs, and runs `file -E -P bytes=1048576` so every attachable is sniffed on that same first MiB (recent libmagic reads up to 7 MiB by default, so an upload and the same file as a blob could get different verdicts) and a filesystem error ("cannot open …", exit status 0 without `-E`) is never taken for the detected type. Requires `file` >= 5.26 (2016). `:magika` still downloads the whole blob. [Details](docs/upgrade_to_5.md#file-526-for-spoofing_protection)
   - **FIXED** (found in review, none reported as GitHub issues; none require a code change. ♻️ = blobs analyzed under 4.x keep stale metadata until cleared with `bin/rails active_storage_validations:remove_metadata` or `blob.remove_active_storage_validations_metadata!`)
     - **Matchers**
+      - Attribute names given as Strings (`validate_content_type_of("avatar")`) work: the matchers found none of the errors of their probes, so `#allowing` always matched and the comparison matchers never did
       - `#except_on(:create)` matches: probes run in a context the validator does not skip (they used to validate in `:create`, so the validator never ran and every probe passed)
   - **MISC**
     - Internals (only relevant if you monkey-patch the gem, see [upgrade guide](docs/upgrade_to_5.md#internal-api-removals))
       - Remove dead attachable helpers (`attachable_content_type_rails_like`, `attachable_content_type`, `attachable_io`, `rewind_attachable_io`, `supports_pathname_attachment?`, `attachable_media_type`) and the adapter `read` / `rewind`: `ASVAttachableAdapter` handlers only expose `content_type`, `filename` and `with_media_path`
       - `ASVOptionable#flatten_options` keeps only the validator check options instead of replacing every other option with `{}`
+    - Matchers share a base class instead of repeating the same setup, options and probes
     - Tests & tooling
       - Run the Magika CLI once for the whole spoofing real-upload matrix (`magika_batch`) instead of once per example: the suite went from 8 minutes to under 1
 - 4.2.0

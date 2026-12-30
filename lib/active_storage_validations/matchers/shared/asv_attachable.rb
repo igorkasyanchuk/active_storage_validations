@@ -11,23 +11,9 @@ module ActiveStorageValidations
 
       # Probe files go through the attribute writer: it only records a pending
       # change, while `attach` saves a persisted record. A has_many_attached
-      # probe replaces the record's files, so only the probe files count.
-      def attach_file(file = dummy_file)
-        assign_files([ file ])
-        @subject.public_send(@attribute_name)
-      end
-
-      def attach_files(count)
-        assign_files(Array.new(count, dummy_file))
-      end
-
-      # Leaves the attribute empty (a pending removal for persisted files). The
-      # record's own state is restored by ASVValidatable#restore_subject.
-      def detach_file
-        assign_files([])
-      end
-      alias :detach_files :detach_file
-
+      # probe replaces the record's files, so only the probe files count. No
+      # file leaves the attribute empty (a pending removal for persisted files);
+      # the record's own state is restored by ASVValidatable#restore_subject.
       def assign_files(files)
         value = many_attached? ? files : files.first
         @subject.public_send("#{@attribute_name}=", value)

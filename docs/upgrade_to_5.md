@@ -446,5 +446,6 @@ Only relevant if you monkey-patch the gem:
 - `AspectRatioValidator::PRECISION` is removed (use `RATIO_PRECISION`)
 - `ASVOptionable#flatten_options` returns only the validator check options
 - Matchers build their probe attachments on `StringIO`s; `Matchers::ASVAttachable#dummy_blob` is removed
+- Every matcher inherits `Matchers::BaseValidatorMatcher`, which includes the shared concerns: the `initialize_*able` methods are gone, `ASVExceptOnable` is merged into `ASVContextable` and `Matchers::ASVActiveStorageable` into the base class
 
 See [CHANGES.md](../CHANGES.md) for the full list of fixes, grouped by validator, analyzer and matcher.

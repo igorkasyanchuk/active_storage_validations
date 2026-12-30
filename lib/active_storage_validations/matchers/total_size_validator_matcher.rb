@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "base_comparison_validator_matcher"
+require_relative "size_validator_matcher"
 
 module ActiveStorageValidations
   module Matchers
@@ -8,45 +8,20 @@ module ActiveStorageValidations
       TotalSizeValidatorMatcher.new(attribute_name)
     end
 
-    class TotalSizeValidatorMatcher < BaseComparisonValidatorMatcher
+    class TotalSizeValidatorMatcher < SizeValidatorMatcher
+      private
+
       def base_description
         "validate total file size of :#{@attribute_name}"
       end
 
-      def failure_message
-        message = [ "is expected to validate total file size of :#{@attribute_name}" ]
-        build_failure_message(message)
-        message.join("\n")
-      end
-
       # Attaching the probe files to a has_one_attached raised Rails' unclear
       # "Could not find or build blob: expected attachable, got [...]".
-      def matches?(subject)
-        record = subject.is_a?(Class) ? subject.new : subject
-        if record.respond_to?(@attribute_name) && record.public_send(@attribute_name).is_a?(ActiveStorage::Attached::One)
-          raise ArgumentError, "validate_total_size_of is only available for has_many_attached relations (:#{@attribute_name} is a has_one_attached)"
-        end
-
+      def initialize_subject(subject)
         super
-      end
-      private
+        return unless is_a_valid_active_storage_attribute? && !many_attached?
 
-      def describe_value(value)
-        ActiveSupport::NumberHelper.number_to_human_size(value)
-      end
-
-      def failure_message_unit
-        "bytes"
-      end
-
-      def smallest_measurement
-        1.byte
-      end
-
-      def mock_value_for(io, size)
-        Matchers.stub_method(io, :size, size) do
-          yield
-        end
+        raise ArgumentError, "validate_total_size_of is only available for has_many_attached relations (:#{@attribute_name} is a has_one_attached)"
       end
     end
   end

@@ -1,12 +1,6 @@
 # frozen_string_literal: true
 
-require_relative "shared/asv_active_storageable"
-require_relative "shared/asv_attachable"
-require_relative "shared/asv_contextable"
-require_relative "shared/asv_except_onable"
-require_relative "shared/asv_messageable"
-require_relative "shared/asv_rspecable"
-require_relative "shared/asv_validatable"
+require_relative "base_validator_matcher"
 
 module ActiveStorageValidations
   module Matchers
@@ -14,65 +8,24 @@ module ActiveStorageValidations
       AttachedValidatorMatcher.new(attribute_name)
     end
 
-    class AttachedValidatorMatcher
-      include ASVActiveStorageable
-      include ASVAttachable
-      include ASVContextable
-      include ASVExceptOnable
-      include ASVMessageable
-      include ASVRspecable
-      include ASVValidatable
-
-      def initialize(attribute_name)
-        initialize_contextable
-        initialize_except_onable
-        initialize_messageable
-        initialize_rspecable
-        @attribute_name = attribute_name
-      end
+    class AttachedValidatorMatcher < BaseValidatorMatcher
+      private
 
       def base_description
         "validate that :#{@attribute_name} must be attached"
       end
 
-      def failure_message
-        message = [ "is expected to validate attachment of :#{@attribute_name}" ]
-        build_failure_message(message)
-        message.join("\n")
+      def failure_description
+        "validate attachment of :#{@attribute_name}"
       end
 
-      def matches?(subject)
-        initialize_subject(subject)
-
-        is_a_valid_active_storage_attribute? &&
-          has_validator? &&
-          is_context_valid? &&
-          is_except_on_valid? &&
-          is_custom_message_valid? &&
-          is_valid_when_file_attached? &&
-          is_invalid_when_file_not_attached?
+      def probes_match?
+        expect_accepted("a file attached") { accepts? } &&
+          expect_rejected("no file attached") { accepts?([]) }
       end
 
-      private
-
-      def is_valid_when_file_attached?
-        attach_file
-        validate
-        is_valid? || add_failure_message_artefact("a file attached", passed: false)
-      end
-
-      def is_invalid_when_file_not_attached?
-        detach_file
-        validate
-        !is_valid? || add_failure_message_artefact("no file attached", passed: true)
-      end
-
-      def is_custom_message_valid?
-        return true unless @custom_message
-
-        detach_file
-        validate
-        has_an_error_message_which_is_custom_message?
+      def custom_message_rendered?
+        renders_custom_message?([])
       end
     end
   end

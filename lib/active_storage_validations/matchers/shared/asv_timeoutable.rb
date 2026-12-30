@@ -4,14 +4,10 @@ require "active_support/concern"
 
 module ActiveStorageValidations
   module Matchers
+    # `#timeout(nil)` is a real expectation (the validator disables the
+    # deadline), hence +defined?+ rather than a nil check.
     module ASVTimeoutable
       extend ActiveSupport::Concern
-
-      UNSET = Object.new.freeze
-
-      def initialize_timeoutable
-        @timeout = UNSET
-      end
 
       def timeout(value)
         @timeout = value
@@ -21,11 +17,11 @@ module ActiveStorageValidations
       private
 
       def timeout_description
-        "with timeout #{@timeout.inspect}" unless @timeout.equal?(UNSET)
+        "with timeout #{@timeout.inspect}" if defined?(@timeout)
       end
 
       def is_timeout_valid?
-        return true if @timeout.equal?(UNSET)
+        return true unless defined?(@timeout)
 
         attribute_validators.any? do |validator|
           validator.options.key?(:timeout) && validator.options[:timeout] == @timeout

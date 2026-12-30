@@ -194,7 +194,7 @@ IMAGE_PROCESSOR=vips bundle exec rake spec               # with mini_magick too,
 ### Changing a matcher
 
 1. Implement under `lib/active_storage_validations/matchers/`
-2. Compose concerns from `matchers/shared/` (e.g. `ASVTimeoutable`, `ASVExceptOnable`, `ASVSpoofingProtectable`)
+2. Inherit `BaseValidatorMatcher` (or `BaseComparisonValidatorMatcher`) and compose option concerns from `matchers/shared/` (e.g. `ASVAllowBlankable`, `ASVTimeoutable`, `ASVSpoofingProtectable`)
 3. Add/update specs under `spec/matchers/`
 4. Matchers filter errors using `validator_type` — keep that aligned with the validator
 5. Comparison matchers must keep rejecting exclusive validators from inclusive chains (`matchers.mdc` § Comparison bounds)

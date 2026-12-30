@@ -76,6 +76,24 @@ module ActiveStorageValidations
         @subject_snapshot = nil
       end
 
+      # Whether the validator accepts +files+ (`[]` for no file).
+      def accepts?(files = [ dummy_file ])
+        validate_with(files)
+        validator_errors.none?
+      end
+
+      # Whether validating +files+ renders the `#with_message` message.
+      def renders_custom_message?(files = [ dummy_file ])
+        validate_with(files)
+        has_an_error_message_which_is_custom_message?
+      end
+
+      def validate_with(files)
+        assign_files(files)
+        validate
+        assign_files([])
+      end
+
       def validate
         ActiveModel::Errors.prepend(NonStrictProbeErrors) unless ActiveModel::Errors.include?(NonStrictProbeErrors)
         previous = ActiveSupport::IsolatedExecutionState[NonStrictProbeErrors::KEY]
@@ -90,7 +108,7 @@ module ActiveStorageValidations
       # the validator then.
       def validation_context
         return @context if @context
-        return PROBE_CONTEXT if validator_except_on_contexts.include?(@default_context.to_s)
+        return PROBE_CONTEXT if validator_contexts(:except_on).include?(@default_context.to_s)
 
         @default_context
       end
@@ -99,23 +117,10 @@ module ActiveStorageValidations
         attribute_validators.any?
       end
 
-      def validator_errors_for_attribute
-        @subject.errors.details[@attribute_name].select do |error|
-          error[:validator_type] == validator_class.to_sym
+      def validator_errors
+        @subject.errors.objects.select do |error|
+          error.attribute == @attribute_name.to_sym && error.options[:validator_type] == validator_class.to_sym
         end
-      end
-
-      def is_valid?
-        validator_errors_for_attribute.none? do |error|
-          error[:error].in?(available_errors)
-        end
-      end
-
-      def available_errors
-        [
-          *validator_class::ERROR_TYPES,
-          *errors_from_custom_messages
-        ].compact
       end
 
       def validator_class
@@ -123,19 +128,13 @@ module ActiveStorageValidations
       end
 
       def attribute_validator
-        @subject.class.validators_on(@attribute_name).find do |validator|
-          validator.class == validator_class
-        end
+        attribute_validators.first
       end
 
       def attribute_validators
         @subject.class.validators_on(@attribute_name).select do |validator|
           validator.class == validator_class
         end
-      end
-
-      def errors_from_custom_messages
-        attribute_validators.map { |validator| validator.options[:message] }
       end
     end
   end

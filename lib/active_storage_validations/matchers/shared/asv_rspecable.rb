@@ -18,10 +18,6 @@ module ActiveStorageValidations
         spoofing_protection_description
       ].freeze
 
-      def initialize_rspecable
-        @failure_message_artefacts = []
-      end
-
       # The chained qualifiers are part of the description, so RSpec one-liners
       # and shoulda-context test names tell two chains on one attribute apart.
       def description
@@ -29,7 +25,7 @@ module ActiveStorageValidations
       end
 
       def failure_message
-        raise NotImplementedError, "#{self.class} did not define #{__method__}"
+        [ "is expected to #{failure_description}", *failure_message_details ].join("\n")
       end
 
       def failure_message_when_negated
@@ -42,6 +38,10 @@ module ActiveStorageValidations
         raise NotImplementedError, "#{self.class} did not define #{__method__}"
       end
 
+      def failure_description
+        base_description
+      end
+
       def chain_descriptions
         []
       end
@@ -50,29 +50,40 @@ module ActiveStorageValidations
         OPTION_DESCRIPTIONS.filter_map { |method| send(method) if respond_to?(method, true) }
       end
 
-      # Record a probe whose outcome is not the expected one. Probes the
-      # matcher expects the validator to reject are not issues when rejected.
+      # Probes whose outcome is the expected one, or else recorded for the
+      # failure message: a file the validator is expected to accept, or to
+      # reject. The block tells whether the validator accepted it.
+      def expect_accepted(probe)
+        yield || add_failure_message_artefact(probe, passed: false)
+      end
+
+      def expect_rejected(probe)
+        !yield || add_failure_message_artefact(probe, passed: true)
+      end
+
       def add_failure_message_artefact(probe, passed:)
         @failure_message_artefacts << { probe: probe, passed: passed }
         false
       end
 
-      def build_failure_message(message)
+      def failure_message_details
         rejected, accepted = @failure_message_artefacts.partition { |artefact| !artefact[:passed] }
-        return if rejected.empty? && accepted.empty?
+        return [] if rejected.empty? && accepted.empty?
 
-        message << "  but there seem to have issues with the matcher methods you used, since:"
-        append_failure_message_artefacts(message, rejected, "failed", "passed")
-        append_failure_message_artefacts(message, accepted, "passed", "failed")
+        [
+          "  but there seem to have issues with the matcher methods you used, since:",
+          *describe_artefacts(rejected, "failed", "passed"),
+          *describe_artefacts(accepted, "passed", "failed")
+        ]
       end
 
-      def append_failure_message_artefacts(message, artefacts, outcome, expected_outcome)
+      def describe_artefacts(artefacts, outcome, expected_outcome)
         return if artefacts.empty?
 
-        artefacts.each do |artefact|
-          message << "  validation #{outcome} when provided with #{artefact[:probe]}"
-        end
-        message << "  whereas it should have #{expected_outcome}"
+        [
+          *artefacts.map { |artefact| "  validation #{outcome} when provided with #{artefact[:probe]}" },
+          "  whereas it should have #{expected_outcome}"
+        ]
       end
     end
   end
