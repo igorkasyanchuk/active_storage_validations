@@ -40,6 +40,7 @@ This gem is doing it right for you! Just use `validates :avatar, attached: true,
 - [Upgrading](#upgrading)
 - [Internationalization (I18n)](#internationalization-i18n)
 - [Test matchers](#test-matchers)
+- [Faster test suites](#faster-test-suites)
 - [Contributing](#contributing)
 - [Additional information](#additional-information)
 
@@ -1149,6 +1150,107 @@ end
 
 #### Matchers
 Then you can use the matchers with the syntax specified in the RSpec section, just use `should validate_method` instead of `it { is_expected.to validate_method }` as specified in the [shoulda-context](https://github.com/thoughtbot/shoulda-context) gem.
+
+## Faster test suites
+
+Each time a test attaches a file, the gem analyzes it: `pdfinfo` runs for a PDF, libvips or ImageMagick for an image, `ffprobe` for a video or an audio file, and `file` or `magika` with `spoofing_protection`. A test that only needs a valid record can attach a blob that is already analyzed instead: the gem reads the results it [saved on the blob](#validators), and runs none of these tools.
+
+Create one blob per kind of file before the suite, outside the transaction of each test, and validate it once through a model that uses it:
+
+```ruby
+# spec/support/analyzed_blobs.rb
+module AnalyzedBlobs
+  class << self
+    def create!
+      ActiveStorage::Blob.unattached.find_each(&:purge) # left by the previous run
+      @ids = {
+        pdf: create_blob("contract.pdf") { |blob| Contract.new(document: blob) },
+        image: create_blob("avatar.png") { |blob| User.new(avatar: blob) }
+      }
+    end
+
+    # The same blob for every test
+    def shared(kind)
+      ActiveStorage::Blob.find(@ids.fetch(kind))
+    end
+
+    # A new blob with the same file and the same analysis
+    def copy(kind, filename:)
+      original = shared(kind)
+      blob = ActiveStorage::Blob.create_and_upload!(
+        io: StringIO.new(original.download), filename: filename, content_type: original.content_type
+      )
+      blob.update!(metadata: original.metadata) # only once the blob is saved, see below
+      blob
+    end
+
+    private
+
+    def create_blob(filename)
+      blob = Rails.root.join("spec/fixtures/files", filename).open("rb") do |file|
+        ActiveStorage::Blob.create_and_upload!(io: file, filename: filename)
+      end
+      yield(blob).valid? # the gem saves its analysis on the blob, even if other attributes are invalid
+      blob.id
+    end
+  end
+end
+
+# spec/rails_helper.rb
+RSpec.configure do |config|
+  config.before(:suite) { AnalyzedBlobs.create! }
+end
+
+# spec/factories.rb
+FactoryBot.define do
+  factory :contract do
+    document { AnalyzedBlobs.shared(:pdf) }
+  end
+
+  factory :user do
+    avatar { AnalyzedBlobs.shared(:image) }
+  end
+end
+
+# In a test that needs its own blob
+create(:contract, document: AnalyzedBlobs.copy(:pdf, filename: "signed.pdf"))
+```
+
+Attach video and audio files the same way: add a line to `create!` with a model that validates them.
+
+With Minitest, use the same module with your `test/fixtures/files` folder, and call it from `test/test_helper.rb`:
+
+```ruby
+AnalyzedBlobs.create!
+
+class ActiveSupport::TestCase
+  parallelize_setup { AnalyzedBlobs.create! } # each parallel process has its own database
+end
+```
+
+Median time to create a record with small files (Rails 8.1, SQLite, on a Mac):
+
+| File | Upload | Copy | Shared blob |
+|---|---|---|---|
+| PDF (`pages`, `content_type` with `spoofing_protection`) | 18 ms | 1.2 ms | 0.6 ms |
+| Image (`dimension`, `processable_file`, `content_type` with `spoofing_protection`), libvips | 4.5 ms | 1.2 ms | 0.6 ms |
+| Same image, ImageMagick | 13 ms | 1.2 ms | 0.6 ms |
+
+Things to know:
+- **Copy the metadata once the blob is saved.** Since 4.2, a new blob drops the gem's `asv_*` keys, so that clients cannot forge them. `metadata:` passed to `create_and_upload!` or `new` loses the analysis without an error, and the file is analyzed again.
+- **The analysis covers what the model asked for.** Content type detection (one result per `spoofing_protection` backend) and media metadata are saved separately. A model with other validators may analyze the shared blob once more, in every test since the transaction rolls the result back: validate the blob through that model too in `create!`.
+- **A shared blob has one filename.** A test such as "the email attaches the contract" can pass with the wrong file: use a copy with its own name.
+- **A rollback does not restore a deleted file.** Purging a shared blob, or destroying or replacing its attachment when purge jobs run, removes the file for the next tests: use a copy. Truncating the tables between tests, or loading fixtures for `active_storage_blobs`, also removes the shared blobs.
+- **Each parallel test process needs its own blobs.** `before(:suite)` runs in each process of `parallel_tests`; Minitest needs the `parallelize_setup` above.
+- **Test your validations with real files or the [matchers](#test-matchers)**, not with these blobs: a saved result hides a change in the file or in the analysis.
+
+To check that a test analyzes nothing, subscribe to the [`analyze.active_storage_validations`](#configuration) notification: when the blobs stop working, the only other sign is a slower suite. To validate one file with made-up values instead (a 500-page PDF you do not have), use `ActiveStorageValidations::Matchers.mock_metadata`: it replaces the analysis inside its block only, while analyzed blobs serve the whole suite.
+
+```ruby
+ActiveStorageValidations::Matchers.mock_metadata(file, { pages: 500, content_type: "application/pdf" }) do
+  expect(Contract.new(document: file)).not_to be_valid # file: { io:, filename:, content_type: }
+end
+```
 
 
 ## Contributing

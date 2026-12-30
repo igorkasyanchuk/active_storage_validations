@@ -1,4 +1,5 @@
 # Unreleased
+- Document how to make an app's test suite faster with blobs that are already analyzed, see [Faster test suites](README.md#faster-test-suites)
 
 # Released
 - 4.2.0
