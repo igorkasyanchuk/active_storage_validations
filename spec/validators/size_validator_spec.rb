@@ -231,6 +231,25 @@ RSpec.describe ActiveStorageValidations::SizeValidator do
         end
       end
     end
+
+    # validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
+    describe "Proc returning nil" do
+      subject(:record) { model.less_than_nil_proc.attach(file_10ko) and model }
+
+      it "sets no bound, like limit" do
+        is_expected_to_be_valid
+      end
+    end
+
+    # validates :less_than_negative_proc, size: { less_than: ->(record) { -10 } }
+    describe "Proc returning a negative bound" do
+      subject(:record) { model.less_than_negative_proc.attach(file_10ko) and model }
+
+      it "fails the file instead of raising" do
+        is_expected_not_to_be_valid
+        is_expected_to_include_error_message("file_size_not_less_than", with_locales: [ "en" ], error_options: { file_size: "10.2 KB", filename: file_10ko[:filename], max: "-10 Bytes" })
+      end
+    end
   end
 
   describe "Procs" do
@@ -252,15 +271,6 @@ RSpec.describe ActiveStorageValidations::SizeValidator do
         it { is_expected_not_to_be_valid }
         it { is_expected_to_have_error_options({ max: "2 KB" }) }
       end
-    end
-
-    # 4.x behaviour, kept until 5.0 (where a nil bound means no bound).
-    describe "returning nil" do
-      # validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
-      subject(:record) { model.less_than_nil_proc.attach(file_1ko) and model }
-
-      it { is_expected_not_to_be_valid }
-      it { is_expected_to_include_error_message("file_size_not_less_than", with_locales: [ "en" ], error_options: { file_size: "1 KB", filename: file_1ko[:filename], max: nil }) }
     end
   end
 

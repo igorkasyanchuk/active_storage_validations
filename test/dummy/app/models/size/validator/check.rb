@@ -28,6 +28,10 @@ class Size::Validator::Check < ApplicationRecord
   validates :equal_to_zero, size: { equal_to: 0 }
   has_one_attached :greater_than_or_equal_to_zero
   validates :greater_than_or_equal_to_zero, size: { greater_than_or_equal_to: 0 }
+  has_one_attached :less_than_nil_proc
+  validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
+  has_one_attached :less_than_negative_proc
+  validates :less_than_negative_proc, size: { less_than: ->(record) { -10 } }
 
   has_one_attached :less_than_proc
   has_one_attached :less_than_or_equal_to_proc
@@ -45,7 +49,4 @@ class Size::Validator::Check < ApplicationRecord
   # A Proc that takes no argument
   has_one_attached :less_than_zero_arity_proc
   validates :less_than_zero_arity_proc, size: { less_than: -> { 2.kilobytes } }
-  # 4.x rejects the file when a bound Proc returns nil (5.0: no bound).
-  has_one_attached :less_than_nil_proc
-  validates :less_than_nil_proc, size: { less_than: ->(record) { nil } }
 end

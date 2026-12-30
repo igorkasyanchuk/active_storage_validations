@@ -20,7 +20,21 @@ module ActiveStorageValidations
     FailedAnalysis = Struct.new(:blob, :timeout_options)
     FAILED_ANALYSIS = :@active_storage_validations_failed_analysis
 
+    # Every validator that runs analyzers accepts +timeout:+. Checked here, after
+    # the validator's own check_validity!, rather than in each of them.
+    def initialize(*)
+      super
+      ensure_timeout_validity
+    end
+
     private
+
+    def ensure_timeout_validity
+      return unless options.key?(:timeout)
+      return if ActiveStorageValidations.valid_command_timeout?(options[:timeout])
+
+      raise ArgumentError, "You must pass a positive number of seconds, or nil to disable it, to :timeout (got #{options[:timeout].inspect})"
+    end
 
     # #metadata_for, unless another validator of this validation already ran
     # the same analysis for nothing (#share_failed_analysis): the blob's cached
