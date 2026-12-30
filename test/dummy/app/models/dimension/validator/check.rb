@@ -62,18 +62,6 @@ class Dimension::Validator::Check < ApplicationRecord
   has_one_attached :min_max_both_violable
   validates :min_max_both_violable, dimension: { min: { width: 600, height: 100 }, max: { width: 650, height: 300 } }
 
-  # The deprecated Range form
-  ActiveStorageValidations.deprecator.silence do
-    %w[min max].each do |bound|
-      has_one_attached :"#{bound}_range"
-      validates :"#{bound}_range", dimension: { "#{bound}": 500..400 }
-    end
-  end
-  has_one_attached :min_range_proc
-  validates :min_range_proc, dimension: { min: ->(_record) { 500..400 } }
-  has_one_attached :min_proc_incomplete
-  validates :min_proc_incomplete, dimension: { min: ->(_record) { { width: 500 } } }
-
   # Proc results are checked like static options
   has_one_attached :width_proc_misspelled_hash
   validates :width_proc_misspelled_hash, dimension: { width: ->(_record) { { minimum: 1000 } } }
@@ -85,6 +73,16 @@ class Dimension::Validator::Check < ApplicationRecord
   validates :min_proc_integer, dimension: { min: ->(_record) { 100 } }
   has_one_attached :width_proc_nil
   validates :width_proc_nil, dimension: { width: ->(_record) { nil } }
+  has_one_attached :min_proc_range
+  validates :min_proc_range, dimension: { min: ->(_record) { 800..600 } }
+  has_one_attached :min_proc_incomplete
+  validates :min_proc_incomplete, dimension: { min: ->(_record) { { width: 800 } } }
+  has_one_attached :min_proc_nil
+  validates :min_proc_nil, dimension: { min: ->(_record) { nil }, max: { width: 200, height: ->(_record) { nil } } }
+  has_one_attached :width_in_proc_endless
+  validates :width_in_proc_endless, dimension: { width: { in: ->(_record) { 600.. } } }
+  has_one_attached :width_proc_frozen_hash
+  validates :width_proc_frozen_hash, dimension: { width: ->(_record) { { in: 100..140 }.freeze } }
   has_one_attached :width_min_proc_nil
   validates :width_min_proc_nil, dimension: { width: { min: ->(_record) { nil }, max: 100 } }
 

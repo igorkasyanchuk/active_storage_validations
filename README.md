@@ -704,13 +704,6 @@ Both rules accept the same images. A 150x150 one gives:
 
 A custom `message:` follows the same logic: with `min` / `max`, it can hold both dimensions in one sentence, as in `message: "is too small, we need at least %{width}x%{height}"`.
 
-The Range form of these options (`min: 800..600`) is deprecated, because it reads as "between 800 and 600". It still works in 4.2, logs a warning with its replacement, and is removed in 5.0:
-
-```ruby
-validates :cover, dimension: { min: 800..600, max: 1200..900 } # deprecated
-validates :cover, dimension: { min: { width: 800, height: 600 }, max: { width: 1200, height: 900 } } # same rule, same errors
-```
-
 #### Error messages (I18n)
 
 ```yml

@@ -3,7 +3,7 @@
 **TL;DR: most applications bump the gem and keep the same code.**
 
 - Rails 7.2 or later (7.0 and 7.1 are dropped), same Ruby (`>= 3.3`) as 4.x. One new system requirement: `content_type` `spoofing_protection` with the default `:file` backend needs `file` 5.26 (2016) or later, see [below](#file-526-for-spoofing_protection)
-- No validator, option, matcher method, or I18n key was renamed or removed
+- No validator, option, matcher method, or I18n key was renamed or removed. One syntax changed: `dimension` `min:` / `max:` take a width and a height instead of a Range ([how to rewrite it](#dimension-min--max-take-a-width-and-a-height))
 - The other breaking changes are edge cases: custom messages interpolating undocumented options, options that already crashed at runtime or were silently ignored, empty authorized lists, and analysis failures that now fail closed
 - Most fixes found while preparing 5.0 already shipped in 4.2.0. Coming from 4.2, only the breaking changes below and the few v5-only changes apply; coming from 4.1 or earlier, also read [Fixes that can change validation results](#fixes-that-can-change-validation-results)
 
@@ -14,12 +14,13 @@ Go through this table. If no row matches, you are done.
 | If your app… | Then… | Details |
 | --- | --- | --- |
 | Runs Rails 7.0 or 7.1 | Upgrade to Rails 7.2+, or stay on 4.2 | [Rails 7.2 or later](#rails-72-or-later) |
+| Uses `dimension: { min: 800..600 }` or `dimension: { max: 1200..900 }` | Write `min: { width: 800, height: 600 }` | [`dimension` `min` / `max`](#dimension-min--max-take-a-width-and-a-height) |
 | Validates a `has_many_attached` with `content_type`, `dimension`, `aspect_ratio`, `duration`, `pages`, `processable_file` or `with_audio` | [Look for saved files](#saved-files-of-a-has_many_attached-are-validated) that break a rule before you deploy | [Saved files validated](#saved-files-of-a-has_many_attached-are-validated) |
 | Has a custom `message:` (or a gem I18n key overridden in your locales) interpolating a raw option such as `%{less_than}` | Use the documented value (`%{max}`, `%{min}`, `%{exact}`, …) | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Reads raw options (`less_than_or_equal_to`, `width`, …) from `errors.details` | Read the documented value, or the option from the model | [Options no longer forwarded](#validator-options-are-no-longer-forwarded-to-errorsadd) |
 | Passes an endless / beginless Range (`between: 1.kilobyte..`, `width: { in: 100.. }`) | Use a single-bound option | [Unbounded ranges](#unbounded-between--dimension-ranges) |
 | Passes an empty `content_type` / `aspect_ratio` list (`[]`, or a Proc that can return `[]`) | Remove the validator, or expect every file to be rejected | [Empty lists](#empty-content_type--aspect_ratio-lists-fail-closed) |
-| Declares a malformed `dimension` option (`width: { minimum: 1000 }`, `width: 100..200`, `{ min: 100..100, width: 150 }`) | Fix the option | [Malformed `dimension` options](#malformed-dimension-options-raise-at-boot) |
+| Declares a malformed `dimension` option (`width: { minimum: 1000 }`, `width: 100..200`, `min:` / `max:` together with `width:` / `height:`) | Fix the option | [Malformed `dimension` options](#malformed-dimension-options-raise-at-boot) |
 | Uses an `aspect_ratio` value that is not an exact `is_x_y` (`:is_16_9square`) | Fix the typo | [Strict `aspect_ratio`](#aspect_ratio-options-are-validated-strictly) |
 | Passes a non-numeric or negative comparison / `limit` bound, a reversed `between:` range, `with_audio: { with: "no" }`, or a `timeout:` of `0` or a Proc (statically or from a Proc) | Fix the option | [Invalid options raise](#invalid-options-raise) |
 | Has a `size` / `total_size` / `duration` / `pages` Proc that can return `nil` | Nothing if `nil` means "no bound"; otherwise return a real bound | [Comparison Procs returning `nil`](#comparison-procs-returning-nil-set-no-bound) |
@@ -41,6 +42,34 @@ Optional, ops only: three analyzer fixes change cached metadata, so blobs analyz
 **Who is affected?** Applications on Rails 7.0 or 7.1. The Rails team stopped fixing security issues in them in April and October 2025.
 
 Bundler does not install 5.x on those versions: it keeps 4.2, which holds every fix of this release that is not a breaking change. Upgrade Rails first, then the gem.
+
+### `dimension` `min` / `max` take a width and a height
+
+**Who is affected?** Applications passing a Range to `min:` or `max:` directly in `dimension` (not inside `width:` / `height:`), or a Proc returning one. 4.2 logs a deprecation warning for each of them.
+
+**What changed.** `dimension: { min: 800..600 }` meant a width of at least 800 and a height of at least 600, but reads as "between 800 and 600". A Range now raises `ArgumentError` when the class loads (from `valid?` when a Proc returns it), and the message gives the replacement.
+
+**How to fix.** The first number of the Range is the width, the second the height:
+
+```ruby
+# 4.x
+validates :avatar, dimension: { max: 256..256 }
+validates :photo, dimension: { min: 800..600, max: 1200..900 }
+validates :cover, dimension: { max: ->(record) { record.max_width..record.max_height } }
+
+# 5.x (also works on 4.2)
+validates :avatar, dimension: { max: { width: 256, height: 256 } }
+validates :photo, dimension: { min: { width: 800, height: 600 }, max: { width: 1200, height: 900 } }
+validates :cover, dimension: { max: ->(record) { { width: record.max_width, height: record.max_height } } }
+```
+
+The rule, the error types, the messages and their `%{width}` / `%{height}` stay the same. To get one error per dimension instead, use `width: { max: 256 }, height: { max: 256 }`.
+
+The surest way to find them all is to run your app on 4.2 first and read its deprecation warnings. This finds the most common ones:
+
+```sh
+git grep -nE 'dimension: *\{ *(min|max): *[^{ ]' app
+```
 
 ### Saved files of a `has_many_attached` are validated
 
@@ -149,7 +178,7 @@ Read the documented value instead (`max` here), or the option itself from the mo
 
 **Who is affected?** Only apps that already crashed on the first invalid file (or on the first `valid?` for unbounded dimension ranges). A bounded `between: 1.kilobyte..5.megabytes` is unchanged.
 
-**What changed.** `size`, `total_size`, `duration` and `pages` used to accept endless / beginless ranges (`between: 1.kilobyte..`). The comparison itself worked, but building the error message for the first invalid file raised `RangeError`. The same applied to `dimension` `width` / `height` `{ in: }` and to `{ min: min_width..min_height }` / `{ max: }`, which raised `RangeError` from `Range#min` / `#max` on the first `valid?`. Such options now fail fast at boot:
+**What changed.** `size`, `total_size`, `duration` and `pages` used to accept endless / beginless ranges (`between: 1.kilobyte..`). The comparison itself worked, but building the error message for the first invalid file raised `RangeError`. The same applied to `dimension` `width` / `height` `{ in: }`, which raised `RangeError` from `Range#min` / `#max` on the first `valid?`. Such options now fail fast at boot:
 
 ```
 ArgumentError: You must pass a Range with both bounds to :between (use :greater_than_or_equal_to or :less_than_or_equal_to for a single bound)
@@ -183,7 +212,7 @@ Ranges returned by Procs are not checked at boot (Procs bypass `check_validity!`
 | `width: { in: 100..200, max: 300 }` | `:in` won, `:max` ignored | Raises |
 | `width: 100..200` (Range without `in:`) | Compared as an exact width: every file rejected | Raises |
 | `width: { min: 100..200 }` | `ArgumentError` from `valid?` | Raises |
-| `width: nil` | Loaded, validated nothing | Raises |
+| `width: nil`, `max: nil` | Loaded, validated nothing | Raises |
 | `min: 100..100, width: { max: 500 }` | `width` bounds silently dropped | Raises |
 | `min: 100..100, width: 150` | `NoMethodError` from `valid?` | Raises |
 
@@ -203,7 +232,7 @@ validates :photo, dimension: { width: { in: 100..200 } }
 validates :photo, dimension: { width: { min: 100, max: 500 }, height: { min: 100 } }
 ```
 
-Values returned by Procs (`width: -> { … }`, `min: -> { … }`) cannot be checked at boot. They are checked the same way when the Proc is evaluated, and raise the same `ArgumentError` from `valid?`: a Proc returning `{ minimum: 1000 }` used to accept every file, a Range was compared as an exact width (every file rejected) and an Integer `min:` raised `NoMethodError`. A Proc returning `nil` sets no bound, and a Proc may return a one-sided range.
+Values returned by Procs (`width: -> { … }`, `min: -> { … }`) cannot be checked at boot. They are checked the same way when the Proc is evaluated, and raise the same `ArgumentError` from `valid?`: a Proc returning `{ minimum: 1000 }` used to accept every file, and a Range was compared as an exact width (every file rejected). A Proc returning `nil` sets no bound, and a Proc may return a one-sided range.
 
 ### Empty `content_type` / `aspect_ratio` lists fail closed
 

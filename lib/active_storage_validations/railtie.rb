@@ -7,12 +7,6 @@ module ActiveStorageValidations
     # Using after: :load_config_initializers would cause a stack level too deep error
     # See: https://github.com/igorkasyanchuk/active_storage_validations/issues/364
 
-    # Before the environment files, where an app sets how deprecations behave.
-    initializer "active_storage_validations.deprecator", before: :load_environment_config do |app|
-      # Rails 7.0 has no deprecators registry.
-      app.deprecators[:active_storage_validations] = ActiveStorageValidations.deprecator if app.respond_to?(:deprecators)
-    end
-
     initializer "active_storage_validations.configure" do
       ActiveSupport.on_load(:active_record) do
         include ActiveStorageValidations

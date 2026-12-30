@@ -35,20 +35,6 @@ RSpec.describe ActiveStorageValidations do
     end
   end
 
-  describe ".deprecator" do
-    subject(:deprecator) { described_class.deprecator }
-
-    it "names the gem and the version that removes what it warns about" do
-      expect(deprecator).to have_attributes(gem_name: "active_storage_validations", deprecation_horizon: "5.0")
-    end
-
-    it "follows the application's deprecation settings" do
-      skip "Rails 7.0 has no deprecators registry" unless Rails.application.respond_to?(:deprecators)
-
-      expect(Rails.application.deprecators[:active_storage_validations]).to be(deprecator)
-    end
-  end
-
   # Specs change both settings and restore them, so the shipped defaults are
   # read in a fresh process.
   describe "default configuration" do

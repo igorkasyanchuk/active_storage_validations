@@ -164,12 +164,9 @@ module ActiveStorageValidations
         [ resolve_option(option[:min]), resolve_option(option[:max]) ]
       end
 
-      # Top-level `min: { width:, height: }` / `max: { width:, height: }`, or the
-      # deprecated `min: width..height`.
+      # Top-level `min: { width:, height: }` / `max: { width:, height: }`.
       def declared_side(option, axis)
         size = resolve_option(option)
-        return axis == :width ? size.begin : size.end if size.is_a?(Range)
-
         resolve_option(size[axis]) if size
       end
 

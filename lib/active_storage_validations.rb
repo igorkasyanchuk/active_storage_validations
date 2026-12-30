@@ -2,7 +2,6 @@
 
 require "active_model"
 require "active_support/concern"
-require "active_support/deprecation"
 require "active_support/core_ext/module/attribute_accessors"
 require "active_support/core_ext/numeric/time"
 
@@ -33,13 +32,6 @@ module ActiveStorageValidations
 
   def self.configure
     yield self
-  end
-
-  # Warns about what the next major version removes. Registered in
-  # +Rails.application.deprecators+ (Rails 7.1+), so it follows the app's
-  # +config.active_support.deprecation+.
-  def self.deprecator
-    @deprecator ||= ActiveSupport::Deprecation.new("5.0", "active_storage_validations")
   end
 
   # Clears the metadata the gem cached on saved blobs (their +asv_*+ custom

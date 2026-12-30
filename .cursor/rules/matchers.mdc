@@ -38,7 +38,7 @@ The steps are in `AGENTS.md` § Changing a matcher. Matchers are public API: gem
 
 - `DimensionValidatorMatcher` `#width_min` / `#height_min` / `#width_max` / `#height_max` must probe the inclusive bound itself (`min` / `max`) *and* `min + 1` / `max - 1`. Bound-only probes let exact `width: n` satisfy `#width_min(n)`; interior-only probes let exclusive min satisfy `#width_min`. Skip the `max - 1` probe when it would be `< 1` (`#width_max(1)`): a 0px probe is `media_metadata_missing`, not a bound miss
 - `DimensionValidatorMatcher` `#width_min(0)` / `#height_min(0)` skip the 0px success probe (same `media_metadata_missing` trap) and require `width: { min: 0 }` / `height: { min: 0 }` or no declared `min:` on that axis (as 4.1 matched); `min: 1` must not match
-- `DimensionValidatorMatcher#axis_bounds` probes an unchained axis within the validator's declared bounds (exact, `in:`, `min` / `max`, top-level `min:` / `max:` sizes and deprecated ranges, Procs evaluated on the subject); 1000px is only the fallback when no bound exists
+- `DimensionValidatorMatcher#axis_bounds` probes an unchained axis within the validator's declared bounds (exact, `in:`, `min` / `max`, top-level `min:` / `max:` sizes, Procs evaluated on the subject); 1000px is only the fallback when no bound exists
 
 ## Aspect ratio
 
