@@ -1,4 +1,8 @@
 {
+  "env": {
+    "LANG": "en_US.UTF-8",
+    "LC_ALL": "en_US.UTF-8"
+  },
   "permissions": {
     "allow": [
       "Bash(bundle exec rake spec:*)",
@@ -12,6 +16,15 @@
       "Bash(cat .cursor/skills/*)"
     ],
     "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Read(**/*.pem)",
+      "Read(**/*.p12)",
+      "Read(**/id_rsa)",
+      "Read(**/id_ed25519)",
+      "Read(~/.gem/credentials)",
       "Bash(git commit --no-verify:*)",
       "Bash(git push --force:*)"
     ]

@@ -2,9 +2,8 @@
 name: commit
 description: >-
   Create a git commit for the current worktree changes using Conventional
-  Commits and this repo's git rules. Use when the user runs /commit or asks
-  to commit.
-disable-model-invocation: true
+  Commits and this repo's git rules. Use when the user runs /commit, asks to
+  commit, or answers "Commit" to a commit question. Never commit by hand.
 ---
 
 # Commit
@@ -14,8 +13,8 @@ Cursor skill so both tools stay in sync.
 
 ## Gate (check before anything else)
 
-Commit only when the user's own message asks for a commit (`/commit`, or a direct request
-such as "commit this").
+Commit only when the user's own message asks for a commit (`/commit`, a direct request
+such as "commit this", or "Commit" sent from the button of a commit question I asked).
 
 This skill being attached is not approval. If the message also asks to implement, fix, add,
 or change something — do the work and stop. Do not commit.
@@ -40,4 +39,4 @@ Two points worth repeating because they override general habits:
 - **Do not push, amend, or `--no-verify`** unless the user asks in the same message. If a
   hook fails, fix it and create a new commit.
 
-Reply with the short hash + subject only, plus the upstream check's lines when it prints any (step 8 of the Cursor skill).
+Reply with the short hash + subject only, plus the upstream check's lines when it prints any (step 9 of the Cursor skill).

@@ -1,0 +1,42 @@
+---
+description: Pitfalls of the RSpec / Minitest matchers shipped to the gem users (probes, bounds, mocks, messages)
+globs: lib/active_storage_validations/matchers.rb,lib/active_storage_validations/matchers/**/*.rb
+alwaysApply: false
+---
+
+# Matchers
+
+The steps are in `AGENTS.md` § Changing a matcher. Matchers are public API: gem users run them in their own suites.
+
+## Probes and mocks
+
+- Matcher probe attachments are in-memory `StringIO`s (`Matchers::ASVAttachable#io`, `#not_processable_image`, `ContentTypeValidatorMatcher#attachment_for`) and `validate_total_size_of` attaches a Hash, not a persisted blob. Do not reintroduce `Tempfile.new` / `create_and_upload!` there
+- `Matchers.mock_metadata` mocks `Analyzer.new` through `Matchers::AnalyzerMock`, prepended once on `Analyzer.singleton_class` and reading the mock from `ActiveSupport::IsolatedExecutionState`. Do not go back to a per-probe `stub_method(Analyzer, :new, …)`: overlapping threads restored each other's stub out of order and left analyzers mocked for good (`stub_method` stays for the per-matcher `io.size`)
+- `Matchers.mock_metadata` mocks only the analyzers of its probe attachable (the Hash, or the IO it wraps; `MockedAnalyzer#mocks?`). Matchers validate the caller's record, so its other attachments are analyzed during probes: mocking every `Analyzer.new` cached the fake metadata on their blobs and saved it. Metadata matchers pass their `io`, never the `Attached` returned by `attach_file`
+- Matcher `stub_method` uses a singleton-method wrap (not `Minitest::Mock` / `Object#stub`). Minitest 6 extracted mock to `minitest-mock`; do not reintroduce that dependency
+- `ASVValidatable#validate` prepends `NonStrictProbeErrors` onto `ActiveModel::Errors` once and flags the probe: `strict: true` validators then add their error during matcher probes instead of raising. The flag is restored after each probe, so the app's own validations still raise
+- Matchers must keep working without RSpec loaded: `spec/matchers/integration/minitest_spec.rb` runs them from an `ActiveSupport::TestCase` in a separate process (its own `DATABASE_URL`)
+
+## Comparison bounds
+
+- `BaseComparisonValidatorMatcher` (`#less_than`, `#less_than_or_equal_to`, `#greater_than`, `#greater_than_or_equal_to`, `#between`, `#equal_to`) must probe the inclusive endpoint itself. Checking only `min + 1` / `max - 1` lets `less_than(n)` satisfy `#less_than_or_equal_to(n)`. Shared examples: `"base comparison validator matcher less_than_or_equal_to rejects less_than"`, `"… greater_than_or_equal_to rejects greater_than"`, `"… equal_to rejects looser comparisons"`.
+- `DimensionValidatorMatcher` probes one axis with a neutral value on the other axis derived from the declared bounds (`#neutral_dimension`). Do not reintroduce a fixed ceiling (the former 2000px default broke `width_min(2048).height_min(100)`).
+- `AttachedValidator` rejects `:allow_blank` / `:allow_nil`. Do not add `#allow_blank` to `validate_attached_of` or document that chain.
+- Comparison matcher inclusive chains (`#less_than_or_equal_to`, `#greater_than_or_equal_to`, `#between`) must fail when the validator is exclusive (`less_than` / `greater_than`)
+- Comparison matchers `#greater_than_or_equal_to(0)` / `#equal_to(0)` on duration / pages cannot probe 0 (`media_metadata_missing`). Probe the first comparable value (1ms / 1 page) and require the validator option; size / total_size still probe 0 bytes
+- `LimitValidatorMatcher` `#min(0)` must probe 0 files and require `options[:min]` to be `0` or absent (a max-only validator accepts 0 files, as 4.1 matched). Skipping all min probes lets `#min(0)` match `min: 1` under `allow_blank`
+
+## Dimension
+
+- `DimensionValidatorMatcher` `#width_min` / `#height_min` / `#width_max` / `#height_max` must probe the inclusive bound itself (`min` / `max`) *and* `min + 1` / `max - 1`. Bound-only probes let exact `width: n` satisfy `#width_min(n)`; interior-only probes let exclusive min satisfy `#width_min`. Skip the `max - 1` probe when it would be `< 1` (`#width_max(1)`): a 0px probe is `media_metadata_missing`, not a bound miss
+- `DimensionValidatorMatcher` `#width_min(0)` / `#height_min(0)` skip the 0px success probe (same `media_metadata_missing` trap) and require `width: { min: 0 }` / `height: { min: 0 }` or no declared `min:` on that axis (as 4.1 matched); `min: 1` must not match
+- `DimensionValidatorMatcher#axis_bounds` probes an unchained axis within the validator's declared bounds (exact, `in:`, `min` / `max`, top-level `min:` / `max:` ranges, Procs evaluated on the subject); 1000px is only the fallback when no bound exists
+
+## Aspect ratio
+
+- `AspectRatioValidatorMatcher` probes a named ratio with several shapes (`PORTRAIT_PROBES`, `A_SERIES_PROBES`): allowed means every probe passes, rejected means none does. One probe let `allowing(:portrait)` match `:is_1_2`
+
+## Messages
+
+- `ASVMessageable#has_an_error_message_which_is_custom_message?` compares `#with_message` with the declared `message:` and the rendered `error.message` (`ActiveModel::Error` objects, not `errors.details`); a Regexp matches either. Matchers only count the errors in a validator's `ERROR_TYPES`, so every error a validator can add (`attachment_missing` included) must be listed there (`"reports attachment_missing"` checks it)
+- Metadata matchers check `#with_message` on several probes: an unanalyzable file (it carries a custom `message:`, shared by every error type) and files just out of the chained bounds (`BaseComparisonValidatorMatcher#custom_message_probe_values`, `DimensionValidatorMatcher#custom_message_probe_dimensions`, `AspectRatioValidatorMatcher::CUSTOM_MESSAGE_PROBES`), whose errors render the comparison message the gem translates. Probing only the unanalyzable file matched `media_metadata_missing`'s text, never `/must be less than 2 seconds/` (`spec/matchers/integration/default_message_spec.rb`)

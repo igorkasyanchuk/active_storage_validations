@@ -1,6 +1,6 @@
 ---
-description: Conventional commit message format for git commits
-alwaysApply: true
+description: Conventional Commits for this repo. Read when committing, pushing, or drafting a commit message or PR title. Do not infer the message from git log.
+alwaysApply: false
 ---
 
 # Git — Commit Messages
@@ -9,12 +9,16 @@ When creating a commit, follow this rule — **not** ad-hoc styles from `git log
 
 ## Commit workflow
 
-When the user asks to **commit** (or commit and push):
+Run this only when the user's own message asks for a commit (`/commit`, or a direct request such as "commit this"). A branch, a pull request, or "ship it" is not a commit request.
+
+The commit skill being attached is not approval. If the message also asks to implement, fix, add, or change something, do that work and stop. Do not commit.
+
+When the gate passes (commit and push only if that same message also asks to push):
 
 1. **Message format** — use **this file only**. Do **not** run `git log` or infer style from existing commits (many are merge commits or legacy types).
 2. **Inspect changes** — in parallel: `git status`, `git diff` (and `git diff --staged` if needed).
 3. **Draft** — write subject (+ optional body) per the rules below; validate against [Validations](#validations).
-4. **Commit** — stage relevant files, commit via HEREDOC, then `git status` to confirm.
+4. **Commit** — on the branch that is checked out, `master` included: never create or switch a branch unless the user asks. Stage relevant files, commit via HEREDOC, then `git status` to confirm.
 5. **Push** — only when explicitly requested.
 
 Format: [Conventional Commits](https://www.conventionalcommits.org/)
@@ -51,8 +55,8 @@ ci(gemfiles): pin sqlite3 >= 2.9 for Ruby 4.0
 
 Before committing, verify the subject line:
 
-1. **Pattern** — `^(feat|fix|docs|style|refactor|test|chore|perf|build|ci)(\(.+\))?: .+$`
-2. **Imperative, ≤ 72 chars, no trailing punctuation**
+1. **Pattern** — `^(feat|fix|docs|style|refactor|test|chore|perf|build|ci)(\([a-z_-]+\))?!?: [a-z].*[^.!?]$`
+2. **Imperative, ≤ 72 chars, no trailing punctuation**: count with the check command in the commit skill (`.cursor/skills/commit/SKILL.md` step 5), never by eye. The `type(scope): ` prefix is part of the 72.
 3. **Optional body** — blank line, then paragraphs with more context
 
 ## Body (optional)

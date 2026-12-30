@@ -83,7 +83,7 @@ The lock's `revision:` should now equal `git ls-remote https://github.com/rails/
 
 **Root Gemfile**: `gem "rails", "X.Y.Z"` is an exact pin on the newest stable patch of the newest stable series. Edit it, then run `bundle update rails --conservative`.
 
-**Revisit pins while you are there.** Every extra pin in a gemfile has a comment saying why. Check that the reason still holds for the new patch, and report pins that became obsolete, with evidence. Example: `json < 3` on rails_8_1 existed because 8.1.3.1's `ActiveSupport::JSON.decode` called `JSON.parse(json, options)`; 8.1.4.1 calls `JSON.parse(json, **options)`. Read the installed gem's source (`bundle exec ruby -e 'print Gem.loaded_specs["activesupport"].full_gem_path'`) instead of guessing. Remove an obsolete pin only if the user agrees or asked for cleanup, and update the matching AGENTS.md pitfall.
+**Revisit pins while you are there.** Every extra pin in a gemfile has a comment saying why. Check that the reason still holds for the new patch, and report pins that became obsolete, with evidence. Example: `json < 3` on rails_8_1 existed because 8.1.3.1's `ActiveSupport::JSON.decode` called `JSON.parse(json, options)`; 8.1.4.1 calls `JSON.parse(json, **options)`. Read the installed gem's source (`bundle exec ruby -e 'print Gem.loaded_specs["activesupport"].full_gem_path'`) instead of guessing. Remove an obsolete pin only if the user agrees or asked for cleanup, and update the matching pitfall (`AGENTS.md` § Pitfalls, or the layer's rule in `.cursor/rules/`).
 
 ## 3. Add a gemfile for a new Rails series
 
@@ -117,7 +117,7 @@ In `.github/workflows/main.yml`:
 ## 5. Docs
 
 - `CHANGES.md` → Unreleased → MISC: one line naming the new versions, e.g. "Bump the CI gemfiles to the latest Rails patches (7.2.4, 8.0.5.2, 8.1.4.1, main)".
-- `AGENTS.md`: the Supported Versions section ("CI also covers 3.4 and 4.0"), the BUNDLE_GEMFILE command lists, "Local default Gemfile … (currently 8.1.x)", the coverage job sentence, and pitfalls that name specific patch versions.
+- `AGENTS.md`: the Supported Versions section ("CI also covers 3.4 and 4.0"), the BUNDLE_GEMFILE command lists, "Local default Gemfile … (currently 8.1.x)", the coverage job sentence, and pitfalls that name specific patch versions (there and in `.cursor/rules/`).
 - `README.md`: the "Running tests" command lists when gemfiles are added or removed. The support sentence only changes when the gemspec floor changes.
 - `docs/upgrade_to_X.md`: only for support drops.
 

@@ -1,0 +1,54 @@
+---
+description: Pitfalls of the validators, their shared concerns, the error messages, the locales and the form builder
+globs: lib/active_storage_validations/*_validator.rb,lib/active_storage_validations/shared/asv_active_storageable.rb,lib/active_storage_validations/shared/asv_attachable.rb,lib/active_storage_validations/shared/asv_errorable.rb,lib/active_storage_validations/shared/asv_optionable.rb,lib/active_storage_validations/shared/asv_symbolizable.rb,lib/active_storage_validations/extensors/asv_marcelable.rb,lib/active_storage_validations/form_builder.rb,config/locales/*.yml
+alwaysApply: false
+---
+
+# Validators
+
+Changing a validator almost always means updating its matcher too (`matchers.mdc`); the steps are in `AGENTS.md` § Changing a validator. How a file is measured is in `analyzers.mdc`.
+
+## All validators
+
+- Validators that analyze each file compute their flattened options once in `validate_each` and pass them to `validate_changed_files_from_metadata(..., *validation_options)`, which forwards them to `is_valid?`. Do not call `set_flat_options(record)` from `is_valid?`: Proc options ran once per file (N+1 queries). `spec/validators/integration/proc_options_spec.rb` counts the calls
+- `ASVAttachable#pending_upload_attachable` (Rails 7.1+): a second `attach` before save hands the files of the first back as new-record blobs not uploaded yet. Analyze the attachable from `attachment_changes[...].pending_uploads` instead, or the download raises `FileNotFoundError` (`attachment_missing`)
+- `AttachedValidator#check_validity!` rejects `:allow_blank` / `:allow_nil`; the attached matcher has no `#allow_blank`
+
+## Errors and messages
+
+- `ASVErrorable#add_error` interpolates the placeholders of a custom String `message:` that an error does not carry as blank (`#blank_custom_message_values`): `%{max}` on `media_metadata_missing` raised `I18n::MissingInterpolationArgument` on upload. Rails' `attribute` / `model` / `value` are left to Rails. `duration` / `pages` / `aspect_ratio` pass their bounds on unanalyzable-file errors
+- `ASVErrorable#custom_message_templates` resolves a Symbol `message:` like Rails (the Symbol replaces the error type in the i18n keys) in every `I18n.available_locales`, so the blanked placeholders cover the locale the message is rendered in later
+- Named and A-series `aspect_ratio` labels go through `active_storage_validations.aspect_ratios.*` (every locale; `spec/global/locales_spec.rb` enforces parity). Validator specs assert them with `localized { aspect_ratio_name(:square) }`
+
+## Content type
+
+- Marcel rejects types like `image/jpg` — use `image/jpeg` (and Marcel shorthands where registered)
+- Marcel 2 (Rails main / 8.2+) treats `text/xml`, `audio/x-m4a`, and `audio/x-aac` as aliases (not `TYPE_EXTS` keys). `MimeType.extend` on an alias updates the canonical type, so `spoofing_protection` and `check_validity!` must consult `Marcel::TYPE_ALIASES` as well as `TYPE_PARENTS` / `TYPE_EXTS`
+- `ContentTypeValidator`: Proc options bypass `check_validity!`, so `authorized_content_types_from_options` re-runs `ensure_content_types_validity` on the Proc result. This includes a Proc nested in the list (`[:pdf, -> { … }]`, `proc_content_types?` looks at every entry), whose returned Array is flattened
+- `ContentTypeValidator#static_content_types` is flattened: an entry of a nested static list (`[%i[png gfi], :pdf]`) must be checked at boot like a flat one, and is authorized at validation time (`#authorized_content_types_from_options` flattens too)
+- `ContentTypeValidator#authorized_marcel_content_type` resolves a String rule with its Marcel extension, like an upload (`declared_type` + filename): resolved from the declared type alone, an alias (`audio/x-flac`, `application/x-msaccess`) or a parameterized type (`application/dita+xml;format=map`) never equals what the upload resolves to. `invalid_content_type?` also accepts the Marcel type verbatim (parameters, capitals such as `…macroEnabled.12`)
+- `ContentTypeValidator::WILDCARD_CONTENT_TYPE` (`"image/*"`) is kept as written in the authorized list (not resolved through Marcel), shown as written in messages, and expanded by `ContentTypeValidatorMatcher#probe_content_types` to every `Marcel::TYPE_EXTS` type of that media type
+
+## Form builder
+
+- `FormBuilder` must not infer `accept` from a validator whose list has an entry it cannot express (Proc, narrow Regexp): listing only the other types hides allowed files. Another validator on the attribute may still set it (files must pass every validator)
+
+## Dimension and aspect ratio
+
+- `DimensionValidator` `width` / `height` `{ min:, max: }` (and `{ min: 0.. }` after flattening) must use `bound_present?`, not truthiness: `width: { max: 0 }` is a real bound
+- `DimensionValidator` flattens `in:` with `Range#min` / `#max`, which already honors exclusive integer ranges (`400...600` rejects 600 and reports 599). Comparison validators report an exclusive `between:` end through `BaseComparisonValidator#last_included_range_end`
+- `DimensionValidator` errors get their own values (`**errors_options, min:, max:`): mutating the shared `errors_options` leaked the width error's `min` / `max` into the height error. `validate_min_max` reports both bounds (`map`, then `all?`)
+- `AspectRatioValidator` checks Proc results like static options (`ensure_aspect_ratios_validity`): an unknown ratio returned by a Proc raises instead of rejecting every file with "must be 0:0"
+- `AspectRatioValidator#matching_ratio?` grants the one-pixel slack only to images at least x×y (4×3, 2×1 and 1×1 matched 16:9); `TotalSizeValidator` returns early when every file is marked for destruction
+
+## Duration
+
+- `DurationValidator` exclusive `between:` error `:max` must use `#exclusive_range_step` (one unit of `precision:`, 1ms by default), not `end - 1` (1 second on a Duration)
+- `DurationValidator` `precision:` (Integer 0..3, `DEFAULT_PRECISION = 3`) rounds the analyzed duration before comparing and in messages, after the `media_metadata_missing` check (a 0.4s file rounded to 0 is still a duration). `DurationValidatorMatcher` probes one unit of the validator's precision (`#smallest_measurement`), which is why `BaseComparisonValidatorMatcher` resolves chained bounds in `#matches?` (`#chain_bound`), once the subject is known
+- `DurationValidator#format_bound_value` shows the comparison's precision (milliseconds by default) (tenths read "less than or equal to 5 seconds (current duration is 5 seconds)"); `#whole_or_milliseconds` drops `Duration#parts` float noise. Do not reintroduce rounding in messages, nor `5.seconds` for a 5.029s fixture in the dummy models
+- `DurationValidator` humanizes values through `active_storage_validations.duration.<unit>` (`one` / `other`) and `.connectors` keys in every locale (`spec/global/locales_spec.rb` enforces parity; `ru` / `uk` / `pl` must also carry `few` / `many` for every pluralized key, see `extra_plural_forms` there). Decimal counts go through `DurationValidator::LocalizedCount` so `%{count}` follows the locale's separator while plural rules still see a number, with English defaults for other locales. Duration specs use `seconds_in_words(n)` / the `localized { … }` helper because messages are asserted in every locale
+
+## Processable file
+
+- `processable_file` may reject formats with libvips untrusted loaders (e.g. SVG) when Rails sets `Vips.block_untrusted(true)`
+- `ProcessableFileValidator` grants the libvips untrusted-format exemption from the file's leading bytes (`Marcel::Magic`, plus `NETPBM_HEADER` since Marcel has no rule for binary P4-P6), never from the declared content type: garbage declared as `image/bmp` passed

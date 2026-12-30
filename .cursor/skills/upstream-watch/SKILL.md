@@ -100,6 +100,7 @@ a policy.xml, an OS).
 
 Report a table: upstream, change (advisory id or version), verdict, what was
 checked (step 3), proposed action. Implement only what the user approves, following AGENTS.md
+and the layer rules in `.cursor/rules/`
 (a spec that fails without the fix, README / CHANGES / AGENTS updates, the
 matrix before committing).
 
@@ -108,4 +109,6 @@ matrix before committing).
 Once the review is done (fixes shipped or not), update the upstream's entry in
 `reviewed.yml`: `version` to the latest release reviewed, `reviewed_on` to
 today, and `notes` to one line on what was copied or left. Commit it with the
-fixes, or alone as `chore(agents): record the <upstream> <version> review`.
+fixes, or alone through the commit skill, as `chore(agents): record the <upstream> <version> review`.
+For two upstreams or more, the names do not fit in 72 characters: use
+`chore(agents): record the upstream reviews` and list them in the body.

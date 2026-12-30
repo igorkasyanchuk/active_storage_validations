@@ -36,4 +36,14 @@ expect(subject).to eq({})
 - Use `describe` for named units/topics (`#metadata`, `:less_than`, `"one"`, `"several"`, `"Edge cases"`, `"working with …"`) and `context` for situations (`when …`, `with …`, `without …`, nested `and …` / `which …` / `that …` / `but …`). Never `context "one"` — that is a topic, so `describe "one"`.
 - Prefer `let` / `before` for setup; keep `it` descriptions as outcomes, not conditionals already expressed by the surrounding `context`.
 - Open dummy fixtures with `open_fixture` / `fixture_file` (or `register_fixture_io` / `register_uploaded_file` for Tempfile and upload wrappers). Do not `File.open` fixture paths and leave them for GC; `config.after` closes registered IOs only.
+- `ValidatorHelpers` filter errors with `error.options[:validator_type] == (kwargs[:validator] || validator_sym)` — keep the parentheses; `==` binds tighter than `||`
+- Do not `File.open` dummy fixtures and leave the FD for GC. Use `open_fixture` / `register_fixture_io` (`FixtureFiles`); do not reintroduce an `ObjectSpace` sweep or a raised `NOFILE` rlimit to mask leaks
 - Domain rules: `spec-validators.mdc`, `spec-matchers.mdc`, `spec-analyzers.mdc`, `spec-integration.mdc`.
+
+## Running the suite
+
+Combustion recreates the schema of one SQLite file (`test/dummy/db/combustion_test.sqlite3`) at every boot: two runs at the same time fail with `SQLite3::IOException: disk I/O error`.
+
+- Give a concurrent run (a subagent, a second session) its own database: `DATABASE_URL="sqlite3:<tmp dir>/run1.sqlite3" NO_COVERAGE=1 bundle exec rspec …`.
+- Even then, run full suites one after another (about 1 minute each): side by side, they starve the analyzer commands into their 10s `command_timeout` and fail for no reason.
+- A run that is slow at low CPU is waiting on something: profile it (`--profile`) instead of waiting longer.
